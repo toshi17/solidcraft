@@ -1,5 +1,6 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
 import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
@@ -123,7 +124,7 @@ test("lines and arcs are drawn as the sketch commands they name, moved by their 
   expect(log[0]!.params.plane.origin).toEqual([1, 0, 0]);
 });
 
-test("an arc whose ends are not at the same distance from its center is an error", async () => {
+test("an arc whose ends are not at the same distance from its center, or a clockwise arc through a point, is an error", async () => {
   const { compiler } = recorder();
   const [node] = render(
     <extrude h={2}>
@@ -131,4 +132,10 @@ test("an arc whose ends are not at the same distance from its center is an error
     </extrude>,
   );
   await expect(compiler.solid(node!, origin)).rejects.toThrow("must be the same");
+  const [both] = render(
+    <extrude h={2}>
+      <arc from={[0, 0]} through={[1, 1]} to={[2, 0]} clockwise />
+    </extrude>,
+  );
+  await expect(compiler.solid(both!, origin)).rejects.toThrow("clockwise only applies with center");
 });

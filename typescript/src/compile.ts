@@ -409,6 +409,7 @@ export class Compiler {
             throw new CompileError(`<arc>${where(n.source)}: from is ${tidy(r0)} from the center and to is ${tidy(r1)}; they must be the same`);
           await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n);
         } else if (p.through !== undefined) {
+          if (p.clockwise !== undefined) throw new CompileError(`<arc>${where(n.source)}: clockwise only applies with center; an arc through a point goes the way the point says`);
           await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n);
         } else throw new CompileError(`<arc>${where(n.source)} needs center or through`);
         return;
