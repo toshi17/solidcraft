@@ -23,6 +23,8 @@ interface Case {
   /** The volume at the given parameter values (the defaults when empty). */
   volume: (p: Record<string, number>) => number;
   changes: Record<string, number>[];
+  /** Relative tolerance of `volume` (default 1e-4). */
+  tolerance?: number;
 }
 
 const cases: Case[] = [
@@ -79,6 +81,19 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
+  {
+    // A modelled thread's groove is not worked out here to the last tooth: its material is taken
+    // as a cylinder at the pitch diameter, d - 0.6495 P (ISO 724), over the threaded length.
+    file: "bolt.tsx",
+    body: "bolt",
+    faces: 9,
+    volume: ({ length = 30, threaded = 20 }) => {
+      const d2 = 8 - 0.6495 * 1.25;
+      return PI * 4 * 4 * (length - threaded) + PI * (d2 / 2) ** 2 * threaded + PI * 6.5 * 6.5 * 5;
+    },
+    tolerance: 0.02,
+    changes: [{ threaded: 12 }, { length: 40, threaded: 30 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
@@ -92,7 +107,8 @@ for (const c of cases) {
     const body = r.bodies.find((b) => b.name === c.body);
     expect(body).toBeDefined();
     expect(r.bodies.length).toBe(1);
-    expect(rel(body!.volume, c.volume({}))).toBeLessThan(1e-4);
+    const tol = c.tolerance ?? 1e-4;
+    expect(rel(body!.volume, c.volume({}))).toBeLessThan(tol);
     if (c.faces !== undefined) expect(body!.faces).toBe(c.faces);
     // every numeric parameter followed into an expression: nothing kept as a value
     expect(r.report.structural).toEqual([]);
@@ -104,7 +120,7 @@ for (const c of cases) {
     for (const change of c.changes) {
       const again = reopen(cli, out, Object.fromEntries(Object.entries(change).map(([k, v]) => [k, String(v)])));
       expect(again.errors).toEqual([]);
-      expect({ change, rel: rel(again.bodies[0]!.volume, c.volume(change)) < 1e-4 }).toEqual({ change, rel: true });
+      expect({ change, rel: rel(again.bodies[0]!.volume, c.volume(change)) < tol }).toEqual({ change, rel: true });
     }
-  });
+  }, 120_000);
 }

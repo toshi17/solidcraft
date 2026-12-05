@@ -191,7 +191,7 @@ export class Compiler {
   private unsupported(n: Node): CompileError {
     const where_ = where(n.source);
     if (SHAPES2D.has(n.tag)) return new CompileError(`<${n.tag}>${where_} is a 2D shape: put it in <extrude>, <revolve> or <loft>`);
-    if (n.tag === "hole" || n.tag.endsWith("Pattern"))
+    if (n.tag === "hole" || n.tag === "thread" || n.tag.endsWith("Pattern"))
       return new CompileError(`<${n.tag}>${where_} works on a body: put it after the body in <union> or <difference>`);
     return new CompileError(`<${n.tag}>${where_} is not supported by this package yet`);
   }
@@ -223,6 +223,10 @@ export class Compiler {
     if (t.tag === "hole") {
       if (op !== "cut" && op !== "join") throw new CompileError(`<hole>${where(t.source)} cannot be intersected`);
       return [await this.hole(t, ctx, target)];
+    }
+    if (t.tag === "thread") {
+      if (op === "intersect") throw new CompileError(`<thread>${where(t.source)} cannot be intersected`);
+      return [await this.thread(t, ctx, target)];
     }
     if (t.tag === "polarPattern" || t.tag === "linearPattern") return [await this.pattern(t, ctx, target, op)];
     if ((t.tag === "group" || t.tag === "union" || t.tag === "translate") && op !== "intersect") {
@@ -433,6 +437,27 @@ export class Compiler {
     if (p.direction !== undefined) params.direction = p.direction;
     params.name = this.featureName(n, cb ? "Counterbore hole" : cs ? "Countersink hole" : "Hole");
     await this.run("solid.hole", params, n);
+    return params.name as string;
+  }
+
+  private async thread(n: Node, ctx0: Ctx, target: string): Promise<string> {
+    const ctx = this.place(n, ctx0);
+    const p = n.props;
+    const at = `<thread>${where(n.source)}`;
+    if (typeof p.size !== "string") throw new CompileError(`${at} needs a size such as "M8"`);
+    // the face and the end are picks: points SolidCraft snaps to a face and follows from there
+    const pick = (q: V3) => q.map((c) => tidy(c.v));
+    const params: Record<string, unknown> = { face: pick(ctx.off), designation: p.size, participants: [target] };
+    if (p.from !== undefined) {
+      const f = this.v3(p.from, `${at} from`);
+      params.from = pick([ctx0.off[0].add(f[0]), ctx0.off[1].add(f[1]), ctx0.off[2].add(f[2])]);
+    }
+    for (const k of ["series", "class", "hand", "tip"] as const) if (p[k] !== undefined) params[k] = p[k];
+    if (p.modeled !== undefined) params.modeled = p.modeled === true;
+    if (p.length !== undefined) params.length = this.ex(p.length, "length", `${at} length`);
+    if (p.offset !== undefined) params.offset = this.ex(p.offset, "length", `${at} offset`);
+    params.name = this.featureName(n, "Thread");
+    await this.run("solid.thread", params, n);
     return params.name as string;
   }
 
