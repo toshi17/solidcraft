@@ -34,7 +34,7 @@ export interface CompileReport {
 }
 
 const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft"]);
-const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot"]);
+const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot", "line", "arc"]);
 
 export class Compiler {
   private bodies = 0;
@@ -392,6 +392,27 @@ export class Compiler {
         await this.run("sketch.slot.center_to_center", { p0: P(cx.sub(half), cy), p1: P(cx.add(half), cy), width: L(wd, "width") }, n);
         return;
       }
+      case "line": {
+        await this.run("sketch.line", { points: [P(...pt2(p.from, cx, cy, n, "from")), P(...pt2(p.to, cx, cy, n, "to"))] }, n);
+        return;
+      }
+      case "arc": {
+        // ends that meet another curve's end at the same point are joined by SolidCraft
+        const from = pt2(p.from, cx, cy, n, "from");
+        const to = pt2(p.to, cx, cy, n, "to");
+        if (p.center !== undefined) {
+          if (p.through !== undefined) throw new CompileError(`<arc>${where(n.source)}: give center or through, not both`);
+          const c = pt2(p.center, cx, cy, n, "center");
+          const r0 = Math.hypot(from[0].v - c[0].v, from[1].v - c[1].v);
+          const r1 = Math.hypot(to[0].v - c[0].v, to[1].v - c[1].v);
+          if (r0 < 1e-9 || Math.abs(r0 - r1) > 1e-6 * Math.max(1, r0))
+            throw new CompileError(`<arc>${where(n.source)}: from is ${tidy(r0)} from the center and to is ${tidy(r1)}; they must be the same`);
+          await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n);
+        } else if (p.through !== undefined) {
+          await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n);
+        } else throw new CompileError(`<arc>${where(n.source)} needs center or through`);
+        return;
+      }
     }
     throw new CompileError(`<${n.tag}>${where(n.source)} is not a 2D shape this package can draw yet`);
   }
@@ -533,6 +554,12 @@ function term(k: number, name: string): string {
     }
   }
   return `${tidy(k)} * ${name}`;
+}
+
+/** A 2D point prop [x, y], moved by the shape's position. */
+function pt2(q: unknown, cx: Lin, cy: Lin, n: Node, what: string): [Lin, Lin] {
+  if (!Array.isArray(q) || q.length !== 2) throw new CompileError(`<${n.tag}>${where(n.source)} ${what} must be [x, y]`);
+  return [cx.add(lin(q[0], `${n.tag}.${what}`)), cy.add(lin(q[1], `${n.tag}.${what}`))];
 }
 
 function cap(s: string): string {

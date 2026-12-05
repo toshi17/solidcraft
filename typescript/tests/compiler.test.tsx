@@ -1,7 +1,7 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
 // and reading edges for selectors.
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +94,41 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+/** A session that records the commands it is sent. */
+function recorder() {
+  const log: { command: string; params: any }[] = [];
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), {}) };
+  return { log, compiler: new Compiler(s as never, {}) };
+}
+const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+
+test("lines and arcs are drawn as the sketch commands they name, moved by their position", async () => {
+  const { log, compiler } = recorder();
+  const [node] = render(
+    <extrude h={2} x={1}>
+      <line from={[0, 0]} to={[10, 0]} />
+      <arc center={[10, 5]} from={[10, 0]} to={[10, 10]} clockwise />
+      <arc from={[10, 10]} through={[5, 12]} to={[0, 10]} />
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const draw = log.filter((c) => c.command.startsWith("sketch.") && c.command !== "sketch.create" && c.command !== "sketch.finish");
+  expect(draw).toEqual([
+    { command: "sketch.line", params: { points: [[0, 0], [10, 0]] } },
+    { command: "sketch.arc.center_point", params: { center: [10, 5], start: [10, 0], end: [10, 10], clockwise: true } },
+    { command: "sketch.arc.three_point", params: { start: [10, 10], through: [5, 12], end: [0, 10] } },
+  ]);
+  expect(log[0]!.params.plane.origin).toEqual([1, 0, 0]);
+});
+
+test("an arc whose ends are not at the same distance from its center is an error", async () => {
+  const { compiler } = recorder();
+  const [node] = render(
+    <extrude h={2}>
+      <arc center={[10, 5]} from={[10, 0]} to={[10, 11]} />
+    </extrude>,
+  );
+  await expect(compiler.solid(node!, origin)).rejects.toThrow("must be the same");
 });

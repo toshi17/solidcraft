@@ -109,6 +109,24 @@ export interface SlotProps extends Placement2D {
   length: number;
   width: number;
 }
+/** A straight line from `from` to `to`. Lines and arcs whose ends meet make a profile. */
+export interface LineProps extends Placement2D {
+  from: Vec2;
+  to: Vec2;
+  z?: number;
+}
+/**
+ * An arc from `from` to `to`: about `center` (counter-clockwise unless `clockwise`; `to` at the
+ * same distance from it as `from`), or through `through`.
+ */
+export interface ArcProps extends Placement2D {
+  from: Vec2;
+  to: Vec2;
+  center?: Vec2;
+  through?: Vec2;
+  clockwise?: boolean;
+  z?: number;
+}
 export interface FilletProps extends Placement, Children {
   radius?: number;
   r?: number;
@@ -188,6 +206,8 @@ export interface IntrinsicElements {
   circle: CircleProps;
   polygon: PolygonProps;
   slot: SlotProps;
+  line: LineProps;
+  arc: ArcProps;
   fillet: FilletProps;
   chamfer: ChamferProps;
   hole: HoleProps;

@@ -51,7 +51,8 @@ files as they are.
 | `defineParams` (number, int) | user parameters (`parameters.add`); every number in the tree that moves in proportion with one is written as an expression naming it (`size / 2 - 3`) |
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
-| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<line from to>`, `<arc from to center>`, `<arc from to through>` | `sketch.line`, `sketch.arc.center_point`, `sketch.arc.three_point` |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
@@ -64,6 +65,25 @@ points back at the TSX. An element this package cannot map yet is an error namin
 is dropped. What could not follow a parameter is reported, never silently baked in: a number that
 is not linear in a parameter (`60 / n`), and a parameter that changes the tree's shape (a count
 used in `.map()`, a boolean).
+
+## Lines and arcs
+
+`<line>` and `<arc>` draw a profile of any outline. An arc goes about `center` (counter-clockwise
+unless `clockwise`) or through `through`. Ends written at the same point are joined by SolidCraft,
+so write each corner with the same numbers on both sides; then the outline stays closed when a
+parameter moves it.
+
+```tsx
+<extrude h={thickness}>
+  <line from={[0, -r]} to={[length, -r]} />
+  <arc center={[length, 0]} from={[length, -r]} to={[length, r]} />
+  <line from={[length, r]} to={[0, r]} />
+  <arc center={[0, 0]} from={[0, r]} to={[0, -r]} />
+</extrude>
+```
+
+An arc about a centre whose `from` and `to` are at different distances from it is an error naming
+its line.
 
 ## Selectors
 
