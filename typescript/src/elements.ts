@@ -134,6 +134,7 @@ export interface ArcProps extends Placement2D {
   to: Vec2;
   center?: Vec2;
   through?: Vec2;
+  /** With `center`: go clockwise from `from` to `to`. */
   clockwise?: boolean;
   z?: number;
 }

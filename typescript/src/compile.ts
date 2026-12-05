@@ -3,7 +3,7 @@
 //
 // Each element becomes the SolidCraft feature that does the same thing, so the design keeps a
 // real history: primitives are solid.box/cylinder/sphere/cone/torus, 2D shapes are sketch curves
-// under solid.extrude/revolve/loft, booleans are the cutting or joining operation of the tool
+// under solid.extrude/revolve/loft, a pipe is solid.pipe along sketch lines and arcs, booleans are the cutting or joining operation of the tool
 // feature itself (or solid.combine between built bodies), holes are solid.hole, patterns are
 // solid.pattern.*. Numbers that follow a parameter are written as expressions naming it. An
 // element with no equivalent is an error that names its line; nothing is dropped.
@@ -333,8 +333,10 @@ export class Compiler {
     throw this.unsupported(n);
   }
 
-  /** A sketch on a plane through the context's offset, with the 2D shapes drawn in it. */
-  /** With `curves`, the ids of the curves each shape drew are added to it, in order. */
+  /**
+   * A sketch on a plane through the context's offset, with the 2D shapes drawn in it. With
+   * `curves`, the ids of the curves each line or arc drew are added to it, in order.
+   */
   private async sketch(owner: Node, shapes: Node[], ctx: Ctx, plane: string, z: Lin, ignoreZ = false, curves?: string[]): Promise<string> {
     const o = ctx.off;
     const frames: Record<string, { x: number[]; y: number[] }> = {
@@ -410,7 +412,7 @@ export class Compiler {
       }
       case "line": {
         const r = await this.run("sketch.line", { points: [P(...pt2(p.from, cx, cy, n, "from")), P(...pt2(p.to, cx, cy, n, "to"))] }, n);
-        return curvesOf(r);
+        return curvesOf(r, n);
       }
       case "arc": {
         // ends that meet another curve's end at the same point are joined by SolidCraft
@@ -423,9 +425,10 @@ export class Compiler {
           const r1 = Math.hypot(to[0].v - c[0].v, to[1].v - c[1].v);
           if (r0 < 1e-9 || Math.abs(r0 - r1) > 1e-6 * Math.max(1, r0))
             throw new CompileError(`<arc>${where(n.source)}: from is ${tidy(r0)} from the center and to is ${tidy(r1)}; they must be the same`);
-          return curvesOf(await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n));
+          return curvesOf(await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n), n);
         } else if (p.through !== undefined) {
-          return curvesOf(await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n));
+          if (p.clockwise !== undefined) throw new CompileError(`<arc>${where(n.source)}: clockwise only applies with center; an arc through a point goes the way the point says`);
+          return curvesOf(await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n), n);
         }
         throw new CompileError(`<arc>${where(n.source)} needs center or through`);
       }
@@ -572,9 +575,11 @@ function term(k: number, name: string): string {
   return `${tidy(k)} * ${name}`;
 }
 
-/** The ids of the curves a sketch command made. */
-function curvesOf(r: any): string[] {
-  return Array.isArray(r?.created?.curves) ? (r.created.curves as string[]) : [];
+/** The ids of the curves a sketch command made; a pipe names its path by them. */
+function curvesOf(r: any, n: Node): string[] {
+  const ids = r?.created?.curves;
+  if (!Array.isArray(ids) || !ids.length) throw new CompileError(`<${n.tag}>${where(n.source)}: SolidCraft reported no curve made (${JSON.stringify(r?.created)})`);
+  return ids as string[];
 }
 
 /** A 2D point prop [x, y], moved by the shape's position. */

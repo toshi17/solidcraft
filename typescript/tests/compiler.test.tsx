@@ -1,5 +1,6 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
 import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
@@ -96,10 +97,12 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(undefined, box).length).toBe(12);
 });
 
-/** A session that records the commands it is sent. */
+/** A session that records the commands it is sent, and names each curve a line or an arc makes. */
 function recorder() {
   const log: { command: string; params: any }[] = [];
-  const s = { run: async (command: string, params: any) => (log.push({ command, params }), {}) };
+  let k = 0;
+  const curve = (command: string) => command === "sketch.line" || command.startsWith("sketch.arc.");
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), curve(command) ? { created: { curves: [`c${++k}`] } } : {}) };
   return { log, compiler: new Compiler(s as never, {}) };
 }
 const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
@@ -123,7 +126,7 @@ test("lines and arcs are drawn as the sketch commands they name, moved by their 
   expect(log[0]!.params.plane.origin).toEqual([1, 0, 0]);
 });
 
-test("an arc whose ends are not at the same distance from its center is an error", async () => {
+test("an arc whose ends are not at the same distance from its center, or a clockwise arc through a point, is an error", async () => {
   const { compiler } = recorder();
   const [node] = render(
     <extrude h={2}>
@@ -131,13 +134,26 @@ test("an arc whose ends are not at the same distance from its center is an error
     </extrude>,
   );
   await expect(compiler.solid(node!, origin)).rejects.toThrow("must be the same");
+  const [both] = render(
+    <extrude h={2}>
+      <arc from={[0, 0]} through={[1, 1]} to={[2, 0]} clockwise />
+    </extrude>,
+  );
+  await expect(compiler.solid(both!, origin)).rejects.toThrow("clockwise only applies with center");
+});
+
+test("a line or an arc that SolidCraft reports no curve for is an error", async () => {
+  const s = { run: async () => ({}) };
+  const [node] = render(
+    <pipe d={4}>
+      <line from={[0, 0]} to={[10, 0]} />
+    </pipe>,
+  );
+  await expect(new Compiler(s as never, {}).solid(node!, origin)).rejects.toThrow("reported no curve");
 });
 
 test("a pipe follows its lines and arcs in order, and takes nothing else", async () => {
-  const log: { command: string; params: any }[] = [];
-  let k = 0;
-  const s = { run: async (command: string, params: any) => (log.push({ command, params }), command.startsWith("sketch.") && command !== "sketch.create" && command !== "sketch.finish" ? { created: { curves: [`c${++k}`] } } : {}) };
-  const compiler = new Compiler(s as never, {});
+  const { log, compiler } = recorder();
   const [pipe] = render(
     <pipe d={4} wall={1}>
       <line from={[0, 0]} to={[10, 0]} />
@@ -146,11 +162,10 @@ test("a pipe follows its lines and arcs in order, and takes nothing else", async
   );
   await compiler.solid(pipe!, origin);
   expect(log.find((c) => c.command === "solid.pipe")!.params).toMatchObject({ path: ["c1", "c2"], diameter: 4, wall: 1 });
-  const { compiler: other } = recorder();
   const [bad] = render(
     <pipe d={4}>
       <circle r={5} />
     </pipe>,
   );
-  await expect(other.solid(bad!, origin)).rejects.toThrow("takes the <line>s and <arc>s");
+  await expect(compiler.solid(bad!, origin)).rejects.toThrow("takes the <line>s and <arc>s");
 });
