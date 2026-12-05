@@ -33,7 +33,7 @@ export interface CompileReport {
   parts: { name: string; body: string; material?: string }[];
 }
 
-const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft"]);
+const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft", "pipe"]);
 const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot", "line", "arc"]);
 
 export class Compiler {
@@ -307,6 +307,17 @@ export class Compiler {
         await this.run("solid.revolve", params, n);
         return name;
       }
+      case "pipe": {
+        const bad = n.children.find((c) => c.tag !== "line" && c.tag !== "arc");
+        if (!n.children.length || bad) throw new CompileError(`<pipe>${where(n.source)} takes the <line>s and <arc>s of its path, in order`);
+        const curves: string[] = [];
+        const sketch = await this.sketch(n, n.children, ctx, (p.plane as string) ?? "XY", Lin.of(0), false, curves);
+        const name = this.featureName(n, "Pipe");
+        const params: Record<string, unknown> = { path_sketch: sketch, path: curves, diameter: L(radius(p, n).scale(2), "diameter"), name, ...common };
+        if (p.wall !== undefined) params.wall = L(p.wall, "wall");
+        await this.run("solid.pipe", params, n);
+        return name;
+      }
       case "loft": {
         const sections: { sketch: string }[] = [];
         for (const c of n.children) {
@@ -323,7 +334,8 @@ export class Compiler {
   }
 
   /** A sketch on a plane through the context's offset, with the 2D shapes drawn in it. */
-  private async sketch(owner: Node, shapes: Node[], ctx: Ctx, plane: string, z: Lin, ignoreZ = false): Promise<string> {
+  /** With `curves`, the ids of the curves each shape drew are added to it, in order. */
+  private async sketch(owner: Node, shapes: Node[], ctx: Ctx, plane: string, z: Lin, ignoreZ = false, curves?: string[]): Promise<string> {
     const o = ctx.off;
     const frames: Record<string, { x: number[]; y: number[] }> = {
       XY: { x: [1, 0, 0], y: [0, 1, 0] },
@@ -337,12 +349,16 @@ export class Compiler {
     const name = this.featureName(owner, owner.tag === "revolve" ? "Revolve profile" : owner.tag === "section" ? "Section" : `${cap(owner.tag)} sketch`);
     await this.run("sketch.create", { plane: { origin: this.pt(origin, "sketch origin"), x_dir: f.x, y_dir: f.y }, name }, owner);
     if (!shapes.length) throw new CompileError(`<${owner.tag}>${where(owner.source)} has no 2D shape`);
-    for (const s of shapes) await this.shape2d(s, ignoreZ);
+    for (const s of shapes) {
+      const ids = await this.shape2d(s, ignoreZ);
+      if (curves) curves.push(...ids);
+    }
     await this.run("sketch.finish", {}, owner);
     return name;
   }
 
-  private async shape2d(n: Node, ignoreZ: boolean): Promise<void> {
+  /** Draws a 2D shape; returns the ids of the curves a line or an arc drew (none for the other shapes). */
+  private async shape2d(n: Node, ignoreZ: boolean): Promise<string[]> {
     const p = n.props;
     const L = (x: unknown, what: string) => this.ex(x, "length", `<${n.tag}>${where(n.source)} ${what}`);
     if (p.rotate !== undefined || p.mirror !== undefined) throw new CompileError(`<${n.tag}>${where(n.source)}: rotate and mirror are not supported on 2D shapes yet`);
@@ -355,7 +371,7 @@ export class Compiler {
       case "circle": {
         const r = radius(p, n);
         await this.run("sketch.circle.center", { center: P(cx, cy), radius: L(r, "radius") }, n);
-        return;
+        return [];
       }
       case "rect":
       case "roundedRect": {
@@ -376,13 +392,13 @@ export class Compiler {
             this.report.expanded.push(`<roundedRect>${where(n.source)}: four lines with sketch fillets`);
           }
         }
-        return;
+        return [];
       }
       case "polygon": {
         const pts = p.points as unknown[];
         if (!Array.isArray(pts) || pts.length < 3) throw new CompileError(`<polygon>${where(n.source)} needs 3 or more points`);
         await this.run("sketch.line", { points: pts.map((q) => P(cx.add(lin((q as unknown[])[0], "x")), cy.add(lin((q as unknown[])[1], "y")))), closed: true }, n);
-        return;
+        return [];
       }
       case "slot": {
         // a slot from its centre: overall length along sketch X and width
@@ -390,11 +406,11 @@ export class Compiler {
         const wd = lin(p.width ?? p.h ?? p.d, "slot.width");
         const half = len.sub(wd).scale(0.5);
         await this.run("sketch.slot.center_to_center", { p0: P(cx.sub(half), cy), p1: P(cx.add(half), cy), width: L(wd, "width") }, n);
-        return;
+        return [];
       }
       case "line": {
-        await this.run("sketch.line", { points: [P(...pt2(p.from, cx, cy, n, "from")), P(...pt2(p.to, cx, cy, n, "to"))] }, n);
-        return;
+        const r = await this.run("sketch.line", { points: [P(...pt2(p.from, cx, cy, n, "from")), P(...pt2(p.to, cx, cy, n, "to"))] }, n);
+        return curvesOf(r);
       }
       case "arc": {
         // ends that meet another curve's end at the same point are joined by SolidCraft
@@ -407,11 +423,11 @@ export class Compiler {
           const r1 = Math.hypot(to[0].v - c[0].v, to[1].v - c[1].v);
           if (r0 < 1e-9 || Math.abs(r0 - r1) > 1e-6 * Math.max(1, r0))
             throw new CompileError(`<arc>${where(n.source)}: from is ${tidy(r0)} from the center and to is ${tidy(r1)}; they must be the same`);
-          await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n);
+          return curvesOf(await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n));
         } else if (p.through !== undefined) {
-          await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n);
-        } else throw new CompileError(`<arc>${where(n.source)} needs center or through`);
-        return;
+          return curvesOf(await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n));
+        }
+        throw new CompileError(`<arc>${where(n.source)} needs center or through`);
       }
     }
     throw new CompileError(`<${n.tag}>${where(n.source)} is not a 2D shape this package can draw yet`);
@@ -554,6 +570,11 @@ function term(k: number, name: string): string {
     }
   }
   return `${tidy(k)} * ${name}`;
+}
+
+/** The ids of the curves a sketch command made. */
+function curvesOf(r: any): string[] {
+  return Array.isArray(r?.created?.curves) ? (r.created.curves as string[]) : [];
 }
 
 /** A 2D point prop [x, y], moved by the shape's position. */

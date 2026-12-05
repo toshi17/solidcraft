@@ -132,3 +132,25 @@ test("an arc whose ends are not at the same distance from its center is an error
   );
   await expect(compiler.solid(node!, origin)).rejects.toThrow("must be the same");
 });
+
+test("a pipe follows its lines and arcs in order, and takes nothing else", async () => {
+  const log: { command: string; params: any }[] = [];
+  let k = 0;
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), command.startsWith("sketch.") && command !== "sketch.create" && command !== "sketch.finish" ? { created: { curves: [`c${++k}`] } } : {}) };
+  const compiler = new Compiler(s as never, {});
+  const [pipe] = render(
+    <pipe d={4} wall={1}>
+      <line from={[0, 0]} to={[10, 0]} />
+      <arc center={[10, 5]} from={[10, 0]} to={[15, 5]} />
+    </pipe>,
+  );
+  await compiler.solid(pipe!, origin);
+  expect(log.find((c) => c.command === "solid.pipe")!.params).toMatchObject({ path: ["c1", "c2"], diameter: 4, wall: 1 });
+  const { compiler: other } = recorder();
+  const [bad] = render(
+    <pipe d={4}>
+      <circle r={5} />
+    </pipe>,
+  );
+  await expect(other.solid(bad!, origin)).rejects.toThrow("takes the <line>s and <arc>s");
+});
