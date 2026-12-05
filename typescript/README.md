@@ -82,8 +82,11 @@ printed part needs.
 </union>
 ```
 
-The position and `from` are picks: SolidCraft snaps each to a face and an end when the feature is
-made, and follows those when the design rebuilds. `length` and `offset` follow parameters.
+The position and `from` are picks, as the edges of a fillet are: SolidCraft takes them as numbers,
+snaps each to a face and an end when the feature is made, and follows those faces when the design
+rebuilds. A position written with a parameter (`x={d / 2}`) is therefore kept as its value, and
+listed in the report with the other numbers that could not follow a parameter. `length` and
+`offset` follow parameters.
 
 ## Selectors
 

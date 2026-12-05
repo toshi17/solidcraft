@@ -1,5 +1,6 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
 import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
@@ -110,4 +111,19 @@ test("a thread is picked on the face at its position and follows a length parame
   await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(10)] });
   const t = log.find((c) => c.command === "solid.thread")!.params;
   expect(t).toMatchObject({ face: [4, 0, 12], from: [0, 0, 10], designation: "M8", modeled: true, length: "len", tip: "start" });
+  expect(compiler.report.fixed).toEqual([]);
+});
+
+test("a thread whose position follows a parameter keeps it as a value, and says so", async () => {
+  const s = { run: async () => ({}) };
+  const compiler = new Compiler(s as never, { d: { type: "number", default: 8, unit: "mm" } });
+  compiler.paramValues = { d: 8 };
+  const [node] = render(
+    <union>
+      <cylinder d={8} h={30} />
+      <thread x={new Lin(4, { d: 0.5 }) as never} z={2} size="M8" />
+    </union>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] });
+  expect(compiler.report.fixed).toEqual([expect.stringMatching(/^<thread> \(compiler\.test\.tsx:\d+\) position: \[4, 0, 2\] \(follows d; a pick, kept as a value\)$/)]);
 });

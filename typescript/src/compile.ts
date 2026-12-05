@@ -4,7 +4,8 @@
 // Each element becomes the SolidCraft feature that does the same thing, so the design keeps a
 // real history: primitives are solid.box/cylinder/sphere/cone/torus, 2D shapes are sketch curves
 // under solid.extrude/revolve/loft, booleans are the cutting or joining operation of the tool
-// feature itself (or solid.combine between built bodies), holes are solid.hole, patterns are
+// feature itself (or solid.combine between built bodies), holes are solid.hole, threads are
+// solid.thread, patterns are
 // solid.pattern.*. Numbers that follow a parameter are written as expressions naming it. An
 // element with no equivalent is an error that names its line; nothing is dropped.
 import { type Node, where } from "./element.ts";
@@ -445,12 +446,18 @@ export class Compiler {
     const p = n.props;
     const at = `<thread>${where(n.source)}`;
     if (typeof p.size !== "string") throw new CompileError(`${at} needs a size such as "M8"`);
-    // the face and the end are picks: points SolidCraft snaps to a face and follows from there
-    const pick = (q: V3) => q.map((c) => tidy(c.v));
-    const params: Record<string, unknown> = { face: pick(ctx.off), designation: p.size, participants: [target] };
+    // the face and the end are picks: points SolidCraft takes as numbers, snaps to a face and an
+    // end, and follows from there. One that moves with a parameter is reported, as kept a value.
+    const pick = (q: V3, what: string) => {
+      const v = q.map((c) => tidy(c.v));
+      const linked = q.flatMap((c) => Object.entries(c.k).filter(([, d]) => Math.abs(d) > 1e-12).map(([name]) => name));
+      if (linked.length) this.report.fixed.push(`${at} ${what}: [${v.join(", ")}] (follows ${[...new Set(linked)].join(", ")}; a pick, kept as a value)`);
+      return v;
+    };
+    const params: Record<string, unknown> = { face: pick(ctx.off, "position"), designation: p.size, participants: [target] };
     if (p.from !== undefined) {
       const f = this.v3(p.from, `${at} from`);
-      params.from = pick([ctx0.off[0].add(f[0]), ctx0.off[1].add(f[1]), ctx0.off[2].add(f[2])]);
+      params.from = pick([ctx0.off[0].add(f[0]), ctx0.off[1].add(f[1]), ctx0.off[2].add(f[2])], "from");
     }
     for (const k of ["series", "class", "hand", "tip"] as const) if (p[k] !== undefined) params[k] = p[k];
     if (p.modeled !== undefined) params.modeled = p.modeled === true;

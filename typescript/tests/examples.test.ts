@@ -23,8 +23,6 @@ interface Case {
   /** The volume at the given parameter values (the defaults when empty). */
   volume: (p: Record<string, number>) => number;
   changes: Record<string, number>[];
-  /** Relative tolerance of `volume` (default 1e-4). */
-  tolerance?: number;
 }
 
 const cases: Case[] = [
@@ -81,19 +79,6 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
-  {
-    // A modelled thread's groove is not worked out here to the last tooth: its material is taken
-    // as a cylinder at the pitch diameter, d - 0.6495 P (ISO 724), over the threaded length.
-    file: "bolt.tsx",
-    body: "bolt",
-    faces: 9,
-    volume: ({ length = 30, threaded = 20 }) => {
-      const d2 = 8 - 0.6495 * 1.25;
-      return PI * 4 * 4 * (length - threaded) + PI * (d2 / 2) ** 2 * threaded + PI * 6.5 * 6.5 * 5;
-    },
-    tolerance: 0.02,
-    changes: [{ threaded: 12 }, { length: 40, threaded: 30 }],
-  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
@@ -107,8 +92,7 @@ for (const c of cases) {
     const body = r.bodies.find((b) => b.name === c.body);
     expect(body).toBeDefined();
     expect(r.bodies.length).toBe(1);
-    const tol = c.tolerance ?? 1e-4;
-    expect(rel(body!.volume, c.volume({}))).toBeLessThan(tol);
+    expect(rel(body!.volume, c.volume({}))).toBeLessThan(1e-4);
     if (c.faces !== undefined) expect(body!.faces).toBe(c.faces);
     // every numeric parameter followed into an expression: nothing kept as a value
     expect(r.report.structural).toEqual([]);
@@ -120,7 +104,35 @@ for (const c of cases) {
     for (const change of c.changes) {
       const again = reopen(cli, out, Object.fromEntries(Object.entries(change).map(([k, v]) => [k, String(v)])));
       expect(again.errors).toEqual([]);
-      expect({ change, rel: rel(again.bodies[0]!.volume, c.volume(change)) < tol }).toEqual({ change, rel: true });
+      expect({ change, rel: rel(again.bodies[0]!.volume, c.volume(change)) < 1e-4 }).toEqual({ change, rel: true });
     }
-  }, 120_000);
+  });
 }
+
+test("bolt.tsx cuts a thread whose groove takes the same material from each millimetre", async () => {
+  // The groove's section is the same all along a modelled thread, so the material it takes is
+  // its threaded length times a constant k, at any length. k is above 0 and below the ring
+  // between the shaft (d = 8) and the external thread's minor diameter, d3 = d - 1.226869 P (ISO 724, P = 1.25).
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/bolt.tsx")) as Module;
+  const out = join(dir, "bolt.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => b.name)).toEqual(["bolt"]);
+  expect(r.bodies[0]!.faces).toBe(9);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  expect(rel(r.reopened!.bodies[0]!.volume, r.bodies[0]!.volume)).toBeLessThan(1e-9);
+  const plain = (length: number) => PI * 4 * 4 * length + PI * 6.5 * 6.5 * 5;
+  const ks: number[] = [];
+  for (const [length, threaded] of [[30, 20], [30, 12], [40, 30]] as const) {
+    const again = reopen(cli, out, { length: String(length), threaded: String(threaded) });
+    expect(again.errors).toEqual([]);
+    ks.push((plain(length) - again.bodies[0]!.volume) / threaded);
+  }
+  const d3 = 8 - 1.226869 * 1.25;
+  for (const k of ks) {
+    expect(k).toBeGreaterThan(0);
+    expect(k).toBeLessThan(PI * (16 - (d3 / 2) ** 2));
+    expect(rel(k, ks[0]!)).toBeLessThan(1e-4);
+  }
+}, 120_000);
