@@ -109,6 +109,29 @@ export interface SlotProps extends Placement2D {
   length: number;
   width: number;
 }
+/** An arc about `center` to `to`, counter-clockwise unless `clockwise`. `to` is at the same radius as the step's start. */
+export interface ArcAbout {
+  to: Vec2;
+  center: Vec2;
+  clockwise?: boolean;
+}
+/** An arc through `through` to `to`. */
+export interface ArcThrough {
+  to: Vec2;
+  through: Vec2;
+}
+/** A step of a path: a straight line to a point, or an arc. */
+export type PathStep = Vec2 | ArcAbout | ArcThrough;
+/**
+ * A chain of lines and arcs. The first point is the start; each later step runs on from the end of
+ * the one before. `closed` joins the end back to the start with a line (none when it already ends
+ * there). An open path is a path to sweep along, not a profile.
+ */
+export interface PathProps extends Placement2D {
+  points: [Vec2, ...PathStep[]];
+  closed?: boolean;
+  z?: number;
+}
 export interface FilletProps extends Placement, Children {
   radius?: number;
   r?: number;
@@ -188,6 +211,7 @@ export interface IntrinsicElements {
   circle: CircleProps;
   polygon: PolygonProps;
   slot: SlotProps;
+  path: PathProps;
   fillet: FilletProps;
   chamfer: ChamferProps;
   hole: HoleProps;

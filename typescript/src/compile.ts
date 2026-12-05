@@ -34,7 +34,7 @@ export interface CompileReport {
 }
 
 const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft"]);
-const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot"]);
+const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot", "path"]);
 
 export class Compiler {
   private bodies = 0;
@@ -392,8 +392,83 @@ export class Compiler {
         await this.run("sketch.slot.center_to_center", { p0: P(cx.sub(half), cy), p1: P(cx.add(half), cy), width: L(wd, "width") }, n);
         return;
       }
+      case "path":
+        await this.path(n, cx, cy);
+        return;
     }
     throw new CompileError(`<${n.tag}>${where(n.source)} is not a 2D shape this package can draw yet`);
+  }
+
+  /**
+   * A chain of lines and arcs: each curve starts on the previous curve's end point (its id), so
+   * the chain stays joined when a parameter moves a point. Returns the curves' ids, in order.
+   */
+  async path(n: Node, cx: Lin, cy: Lin): Promise<string[]> {
+    const p = n.props;
+    const at = `<path>${where(n.source)}`;
+    const L = (x: unknown, what: string) => this.ex(x, "length", `${at} ${what}`);
+    const steps = p.points as unknown[];
+    if (!Array.isArray(steps) || steps.length < 2) throw new CompileError(`${at} needs a start point and one or more steps`);
+    const pt = (q: unknown, what: string): [Lin, Lin] => {
+      if (!Array.isArray(q) || q.length !== 2) throw new CompileError(`${at} ${what} must be [x, y]`);
+      return [cx.add(lin(q[0], `${at} ${what}`)), cy.add(lin(q[1], `${at} ${what}`))];
+    };
+    const P = (q: [Lin, Lin], what: string) => [L(q[0], `${what} x`), L(q[1], `${what} y`)];
+    const start = pt(steps[0], "start");
+    const curves: string[] = [];
+    // the end of the chain so far: the start point's coordinates, then the last curve's end
+    let from = start;
+    let ref: unknown = P(start, "start");
+    let line: [Lin, Lin][] = [];
+    const created = (r: any, what: string): string[] => {
+      const ids = (r?.created?.curves ?? []) as string[];
+      if (!ids.length) throw new CompileError(`${at}: ${what} made no curve (${JSON.stringify(r?.created)})`);
+      return ids;
+    };
+    // straight steps in a row are one sketch.line through their points
+    const flush = async () => {
+      if (!line.length) return;
+      const r = await this.run("sketch.line", { points: [ref, ...line.map((q, i) => P(q, `point ${i}`))] }, n);
+      curves.push(...created(r, "a line"));
+      ref = `${curves[curves.length - 1]}.end`;
+      line = [];
+    };
+    for (let i = 1; i < steps.length; i++) {
+      const s = steps[i];
+      if (Array.isArray(s)) {
+        from = pt(s, `points[${i}]`);
+        line.push(from);
+        continue;
+      }
+      if (!s || typeof s !== "object" || !("to" in s)) throw new CompileError(`${at} points[${i}] must be [x, y], {to, center} or {to, through}`);
+      await flush();
+      const a = s as { to: unknown; center?: unknown; through?: unknown; clockwise?: unknown };
+      const to = pt(a.to, `points[${i}].to`);
+      let r: any;
+      if (a.center !== undefined) {
+        if (a.through !== undefined) throw new CompileError(`${at} points[${i}]: give center or through, not both`);
+        const c = pt(a.center, `points[${i}].center`);
+        const r0 = Math.hypot(from[0].v - c[0].v, from[1].v - c[1].v);
+        const r1 = Math.hypot(to[0].v - c[0].v, to[1].v - c[1].v);
+        if (r0 < 1e-9 || Math.abs(r0 - r1) > 1e-6 * Math.max(1, r0))
+          throw new CompileError(`${at} points[${i}]: the arc's start is ${tidy(r0)} from its center and its end ${tidy(r1)}; they must be the same`);
+        r = await this.run("sketch.arc.center_point", { center: P(c, `points[${i}].center`), start: ref, end: P(to, `points[${i}].to`), clockwise: a.clockwise === true }, n);
+      } else if (a.through !== undefined) {
+        r = await this.run("sketch.arc.three_point", { start: ref, through: P(pt(a.through, `points[${i}].through`), `points[${i}].through`), end: P(to, `points[${i}].to`) }, n);
+      } else throw new CompileError(`${at} points[${i}]: an arc needs center or through`);
+      curves.push(...created(r, "an arc"));
+      ref = `${curves[curves.length - 1]}.end`;
+      from = to;
+    }
+    await flush();
+    if (p.closed === true) {
+      const back = Math.hypot(from[0].v - start[0].v, from[1].v - start[1].v);
+      if (back > 1e-9) {
+        const r = await this.run("sketch.line", { points: [ref, `${curves[0]}.start`] }, n);
+        curves.push(...created(r, "the closing line"));
+      }
+    }
+    return curves;
   }
 
   // -- features on a body -------------------------------------------------------------------

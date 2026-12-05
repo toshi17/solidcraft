@@ -51,7 +51,8 @@ files as they are.
 | `defineParams` (number, int) | user parameters (`parameters.add`); every number in the tree that moves in proportion with one is written as an expression naming it (`size / 2 - 3`) |
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
-| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<path>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<path points closed>` | `sketch.line`, `sketch.arc.center_point` and `sketch.arc.three_point`, each curve starting on the end point of the one before |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
@@ -64,6 +65,22 @@ points back at the TSX. An element this package cannot map yet is an error namin
 is dropped. What could not follow a parameter is reported, never silently baked in: a number that
 is not linear in a parameter (`60 / n`), and a parameter that changes the tree's shape (a count
 used in `.map()`, a boolean).
+
+## Paths
+
+`<path>` draws a chain of lines and arcs. The first point is the start. Each later step is a line
+to `[x, y]`, an arc `{ to, center, clockwise? }` about a centre, or an arc `{ to, through }`
+through a third point. `closed` adds a line back to the start, unless the chain already ends there.
+
+```tsx
+<extrude h={5}>
+  <path points={[[0, -r], [length, -r], { center: [length, 0], to: [length, r] }, [0, r], { center: [0, 0], to: [0, -r] }]} />
+</extrude>
+```
+
+Each curve starts on the previous curve's end point, so the chain stays joined when a parameter
+moves a point. An arc's `to` must be as far from its centre as the arc's start; a path that breaks
+this is an error naming its line.
 
 ## Selectors
 

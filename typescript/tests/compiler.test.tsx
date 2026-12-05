@@ -1,7 +1,7 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
 // and reading edges for selectors.
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +94,43 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+/** A session that records the commands and names each new curve as SolidCraft would. */
+function recorder() {
+  const log: { command: string; params: any }[] = [];
+  let n = 0;
+  const s = {
+    run: async (command: string, params: any) => {
+      log.push({ command, params });
+      if (command === "sketch.line") return { created: { curves: params.points.slice(1).map(() => `l${++n}`) } };
+      if (command.startsWith("sketch.arc.")) return { created: { curves: [`a${++n}`] } };
+      return {};
+    },
+  };
+  return { log, compiler: new Compiler(s as never, {}) };
+}
+
+test("a path chains each curve onto the end of the one before and closes on its start", async () => {
+  const { log, compiler } = recorder();
+  const [node] = render(<path points={[[0, 0], [10, 0], { center: [10, 5], to: [10, 10] }, [0, 10]]} closed />);
+  const ids = await compiler.path(node!, Lin.of(0), Lin.of(0));
+  expect(ids).toEqual(["l1", "a2", "l3", "l4"]);
+  expect(log.map((c) => c.command)).toEqual(["sketch.line", "sketch.arc.center_point", "sketch.line", "sketch.line"]);
+  expect(log[1]!.params).toEqual({ center: [10, 5], start: "l1.end", end: [10, 10], clockwise: false });
+  expect(log[2]!.params.points).toEqual(["a2.end", [0, 10]]);
+  expect(log[3]!.params.points).toEqual(["l3.end", "l1.start"]);
+});
+
+test("a path that ends on its start needs no closing line", async () => {
+  const { log, compiler } = recorder();
+  const [node] = render(<path points={[[5, 0], { through: [0, 5], to: [-5, 0] }, { center: [0, 0], to: [5, 0] }]} closed />);
+  expect(await compiler.path(node!, Lin.of(0), Lin.of(0))).toEqual(["a1", "a2"]);
+  expect(log[0]!.params).toEqual({ start: [5, 0], through: [0, 5], end: [-5, 0] });
+});
+
+test("an arc whose end is not at its start's radius is an error", async () => {
+  const { compiler } = recorder();
+  const [node] = render(<path points={[[0, 0], [10, 0], { center: [10, 5], to: [10, 11] }]} />);
+  await expect(compiler.path(node!, Lin.of(0), Lin.of(0))).rejects.toThrow("must be the same");
 });

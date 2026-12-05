@@ -79,6 +79,15 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
+  {
+    // Both ends are half circles; the tear drop is a half circle and a right triangle below it.
+    file: "lever.tsx",
+    body: "lever",
+    faces: 10,
+    volume: ({ length = 60, width = 16, thickness: t = 5, drop = 4 }) =>
+      (length * width + PI * (width / 2) ** 2 - PI * (width / 4) ** 2 - (PI * drop * drop) / 2 - drop * drop) * t,
+    changes: [{ length: 90 }, { width: 24 }, { drop: 5 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
