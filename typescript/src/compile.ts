@@ -3,8 +3,9 @@
 //
 // Each element becomes the SolidCraft feature that does the same thing, so the design keeps a
 // real history: primitives are solid.box/cylinder/sphere/cone/torus, 2D shapes are sketch curves
-// under solid.extrude/revolve/loft, booleans are the cutting or joining operation of the tool
-// feature itself (or solid.combine between built bodies), holes are solid.hole, patterns are
+// under solid.extrude/revolve/loft, a pipe is solid.pipe along sketch lines and arcs, booleans are
+// the cutting or joining operation of the tool feature itself (or solid.combine between built
+// bodies), holes are solid.hole, threads are solid.thread, patterns are
 // solid.pattern.*. Numbers that follow a parameter are written as expressions naming it. An
 // element with no equivalent is an error that names its line; nothing is dropped.
 import { type Node, where } from "./element.ts";
@@ -33,8 +34,8 @@ export interface CompileReport {
   parts: { name: string; body: string; material?: string }[];
 }
 
-const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft"]);
-const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot"]);
+const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft", "pipe"]);
+const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot", "line", "arc"]);
 
 export class Compiler {
   private bodies = 0;
@@ -212,7 +213,7 @@ export class Compiler {
   private unsupported(n: Node): CompileError {
     const where_ = where(n.source);
     if (SHAPES2D.has(n.tag)) return new CompileError(`<${n.tag}>${where_} is a 2D shape: put it in <extrude>, <revolve> or <loft>`);
-    if (n.tag === "hole" || n.tag.endsWith("Pattern"))
+    if (n.tag === "hole" || n.tag === "thread" || n.tag.endsWith("Pattern"))
       return new CompileError(`<${n.tag}>${where_} works on a body: put it after the body in <union> or <difference>`);
     return new CompileError(`<${n.tag}>${where_} is not supported by this package yet`);
   }
@@ -244,6 +245,10 @@ export class Compiler {
     if (t.tag === "hole") {
       if (op !== "cut" && op !== "join") throw new CompileError(`<hole>${where(t.source)} cannot be intersected`);
       return [await this.hole(t, ctx, target)];
+    }
+    if (t.tag === "thread") {
+      if (op === "intersect") throw new CompileError(`<thread>${where(t.source)} cannot be intersected`);
+      return [await this.thread(t, ctx, target)];
     }
     if (t.tag === "polarPattern" || t.tag === "linearPattern") return [await this.pattern(t, ctx, target, op)];
     if ((t.tag === "group" || t.tag === "union" || t.tag === "translate") && op !== "intersect") {
@@ -317,7 +322,15 @@ export class Compiler {
         const sketch = await this.sketch(n, n.children, ctx, (p.plane as string) ?? "XY", Lin.of(0));
         const name = this.featureName(n, "Extrude");
         const dist = p.h ?? p.height ?? p.distance;
-        const params: Record<string, unknown> = { sketch, distance: L(dist, "height"), name, ...common };
+        const params: Record<string, unknown> = { sketch, name, ...common };
+        if (p.symmetric === true && p.reverse === true) throw new CompileError(`<extrude>${where(n.source)}: symmetric already goes both ways; leave out reverse`);
+        if (p.symmetric === true) params.direction = "symmetric";
+        if (p.reverse === true) params.direction = "negative";
+        if (p.throughAll === true) {
+          if (op !== "cut") throw new CompileError(`<extrude>${where(n.source)}: throughAll cuts, so it goes after the body in <difference>`);
+          if (dist !== undefined) throw new CompileError(`<extrude>${where(n.source)}: throughAll has no h; give one or the other`);
+          params.through_all = true;
+        } else params.distance = L(dist, "height");
         if (p.draft !== undefined) params.taper = this.ex(p.draft, "angle", "extrude.draft");
         if (op === "cut") params.operation = "cut";
         await this.run("solid.extrude", params, n);
@@ -329,6 +342,17 @@ export class Compiler {
         const params: Record<string, unknown> = { sketch, axis: "y", name, ...common };
         if (p.angle !== undefined) params.angle = this.ex(p.angle, "angle", "revolve.angle");
         await this.run("solid.revolve", params, n);
+        return name;
+      }
+      case "pipe": {
+        const bad = n.children.find((c) => c.tag !== "line" && c.tag !== "arc");
+        if (!n.children.length || bad) throw new CompileError(`<pipe>${where(n.source)} takes the <line>s and <arc>s of its path, in order`);
+        const curves: string[] = [];
+        const sketch = await this.sketch(n, n.children, ctx, (p.plane as string) ?? "XY", Lin.of(0), false, curves);
+        const name = this.featureName(n, "Pipe");
+        const params: Record<string, unknown> = { path_sketch: sketch, path: curves, diameter: L(radius(p, n).scale(2), "diameter"), name, ...common };
+        if (p.wall !== undefined) params.wall = L(p.wall, "wall");
+        await this.run("solid.pipe", params, n);
         return name;
       }
       case "loft": {
@@ -346,8 +370,11 @@ export class Compiler {
     throw this.unsupported(n);
   }
 
-  /** A sketch on a plane through the context's offset, with the 2D shapes drawn in it. */
-  private async sketch(owner: Node, shapes: Node[], ctx: Ctx, plane: string, z: Lin, ignoreZ = false): Promise<string> {
+  /**
+   * A sketch on a plane through the context's offset, with the 2D shapes drawn in it. With
+   * `curves`, the ids of the curves each line or arc drew are added to it, in order.
+   */
+  private async sketch(owner: Node, shapes: Node[], ctx: Ctx, plane: string, z: Lin, ignoreZ = false, curves?: string[]): Promise<string> {
     const o = ctx.off;
     const frames: Record<string, { x: number[]; y: number[] }> = {
       XY: { x: [1, 0, 0], y: [0, 1, 0] },
@@ -361,12 +388,16 @@ export class Compiler {
     const name = this.featureName(owner, owner.tag === "revolve" ? "Revolve profile" : owner.tag === "section" ? "Section" : `${cap(owner.tag)} sketch`);
     await this.run("sketch.create", { plane: { origin: this.pt(origin, "sketch origin"), x_dir: f.x, y_dir: f.y }, name }, owner);
     if (!shapes.length) throw new CompileError(`<${owner.tag}>${where(owner.source)} has no 2D shape`);
-    for (const s of shapes) await this.shape2d(s, ignoreZ);
+    for (const s of shapes) {
+      const ids = await this.shape2d(s, ignoreZ);
+      if (curves) curves.push(...ids);
+    }
     await this.run("sketch.finish", {}, owner);
     return name;
   }
 
-  private async shape2d(n: Node, ignoreZ: boolean): Promise<void> {
+  /** Draws a 2D shape; returns the ids of the curves a line or an arc drew (none for the other shapes). */
+  private async shape2d(n: Node, ignoreZ: boolean): Promise<string[]> {
     const p = n.props;
     const L = (x: unknown, what: string) => this.ex(x, "length", `<${n.tag}>${where(n.source)} ${what}`);
     if (p.rotate !== undefined || p.mirror !== undefined) throw new CompileError(`<${n.tag}>${where(n.source)}: rotate and mirror are not supported on 2D shapes yet`);
@@ -379,7 +410,7 @@ export class Compiler {
       case "circle": {
         const r = radius(p, n);
         await this.run("sketch.circle.center", { center: P(cx, cy), radius: L(r, "radius") }, n);
-        return;
+        return [];
       }
       case "rect":
       case "roundedRect": {
@@ -400,13 +431,13 @@ export class Compiler {
             this.report.expanded.push(`<roundedRect>${where(n.source)}: four lines with sketch fillets`);
           }
         }
-        return;
+        return [];
       }
       case "polygon": {
         const pts = p.points as unknown[];
         if (!Array.isArray(pts) || pts.length < 3) throw new CompileError(`<polygon>${where(n.source)} needs 3 or more points`);
         await this.run("sketch.line", { points: pts.map((q) => P(cx.add(lin((q as unknown[])[0], "x")), cy.add(lin((q as unknown[])[1], "y")))), closed: true }, n);
-        return;
+        return [];
       }
       case "slot": {
         // a slot from its centre: overall length along sketch X and width
@@ -414,7 +445,29 @@ export class Compiler {
         const wd = lin(p.width ?? p.h ?? p.d, "slot.width");
         const half = len.sub(wd).scale(0.5);
         await this.run("sketch.slot.center_to_center", { p0: P(cx.sub(half), cy), p1: P(cx.add(half), cy), width: L(wd, "width") }, n);
-        return;
+        return [];
+      }
+      case "line": {
+        const r = await this.run("sketch.line", { points: [P(...pt2(p.from, cx, cy, n, "from")), P(...pt2(p.to, cx, cy, n, "to"))] }, n);
+        return curvesOf(r, n);
+      }
+      case "arc": {
+        // ends that meet another curve's end at the same point are joined by SolidCraft
+        const from = pt2(p.from, cx, cy, n, "from");
+        const to = pt2(p.to, cx, cy, n, "to");
+        if (p.center !== undefined) {
+          if (p.through !== undefined) throw new CompileError(`<arc>${where(n.source)}: give center or through, not both`);
+          const c = pt2(p.center, cx, cy, n, "center");
+          const r0 = Math.hypot(from[0].v - c[0].v, from[1].v - c[1].v);
+          const r1 = Math.hypot(to[0].v - c[0].v, to[1].v - c[1].v);
+          if (r0 < 1e-9 || Math.abs(r0 - r1) > 1e-6 * Math.max(1, r0))
+            throw new CompileError(`<arc>${where(n.source)}: from is ${tidy(r0)} from the center and to is ${tidy(r1)}; they must be the same`);
+          return curvesOf(await this.run("sketch.arc.center_point", { center: P(...c), start: P(...from), end: P(...to), clockwise: p.clockwise === true }, n), n);
+        } else if (p.through !== undefined) {
+          if (p.clockwise !== undefined) throw new CompileError(`<arc>${where(n.source)}: clockwise only applies with center; an arc through a point goes the way the point says`);
+          return curvesOf(await this.run("sketch.arc.three_point", { start: P(...from), through: P(...pt2(p.through, cx, cy, n, "through")), end: P(...to) }, n), n);
+        }
+        throw new CompileError(`<arc>${where(n.source)} needs center or through`);
       }
     }
     throw new CompileError(`<${n.tag}>${where(n.source)} is not a 2D shape this package can draw yet`);
@@ -457,6 +510,33 @@ export class Compiler {
     if (p.direction !== undefined) params.direction = p.direction;
     params.name = this.featureName(n, cb ? "Counterbore hole" : cs ? "Countersink hole" : "Hole");
     await this.run("solid.hole", params, n);
+    return params.name as string;
+  }
+
+  private async thread(n: Node, ctx0: Ctx, target: string): Promise<string> {
+    const ctx = this.place(n, ctx0);
+    const p = n.props;
+    const at = `<thread>${where(n.source)}`;
+    if (typeof p.size !== "string") throw new CompileError(`${at} needs a size such as "M8"`);
+    // the face and the end are picks: points SolidCraft takes as numbers, snaps to a face and an
+    // end, and follows from there. One that moves with a parameter is reported, as kept a value.
+    const pick = (q: V3, what: string) => {
+      const v = q.map((c) => tidy(c.v));
+      const linked = q.flatMap((c) => Object.entries(c.k).filter(([, d]) => Math.abs(d) > 1e-12).map(([name]) => name));
+      if (linked.length) this.report.fixed.push(`${at} ${what}: [${v.join(", ")}] (follows ${[...new Set(linked)].join(", ")}; a pick, kept as a value)`);
+      return v;
+    };
+    const params: Record<string, unknown> = { face: pick(ctx.off, "position"), designation: p.size, participants: [target] };
+    if (p.from !== undefined) {
+      const f = this.v3(p.from, `${at} from`);
+      params.from = pick([ctx0.off[0].add(f[0]), ctx0.off[1].add(f[1]), ctx0.off[2].add(f[2])], "from");
+    }
+    for (const k of ["series", "class", "hand", "tip"] as const) if (p[k] !== undefined) params[k] = p[k];
+    if (p.modeled !== undefined) params.modeled = p.modeled === true;
+    if (p.length !== undefined) params.length = this.ex(p.length, "length", `${at} length`);
+    if (p.offset !== undefined) params.offset = this.ex(p.offset, "length", `${at} offset`);
+    params.name = this.featureName(n, "Thread");
+    await this.run("solid.thread", params, n);
     return params.name as string;
   }
 
@@ -557,6 +637,19 @@ function term(k: number, name: string): string {
     }
   }
   return `${tidy(k)} * ${name}`;
+}
+
+/** The ids of the curves a sketch command made; a pipe names its path by them. */
+function curvesOf(r: any, n: Node): string[] {
+  const ids = r?.created?.curves;
+  if (!Array.isArray(ids) || !ids.length) throw new CompileError(`<${n.tag}>${where(n.source)}: SolidCraft reported no curve made (${JSON.stringify(r?.created)})`);
+  return ids as string[];
+}
+
+/** A 2D point prop [x, y], moved by the shape's position. */
+function pt2(q: unknown, cx: Lin, cy: Lin, n: Node, what: string): [Lin, Lin] {
+  if (!Array.isArray(q) || q.length !== 2) throw new CompileError(`<${n.tag}>${where(n.source)} ${what} must be [x, y]`);
+  return [cx.add(lin(q[0], `${n.tag}.${what}`)), cy.add(lin(q[1], `${n.tag}.${what}`))];
 }
 
 function cap(s: string): string {
