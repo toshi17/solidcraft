@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,35 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a slot whose ends follow a parameter is drawn as two lines and two arcs", async () => {
+  const log: { command: string; params: any }[] = [];
+  const schema = defineParams({ travel: { type: "number", default: 20, unit: "mm" } });
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, schema);
+  compiler.paramValues = { travel: 20 };
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const travel = new Lin(20, { travel: 1 });
+  const [node] = render(
+    <extrude h={1}>
+      <slot y={5} length={30} width={10} />
+      <slot length={travel.add(10) as never} width={10} />
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const curves = log.filter((c) => c.command.startsWith("sketch.") && !["sketch.create", "sketch.finish"].includes(c.command));
+  expect(curves.map((c) => c.command)).toEqual(["sketch.slot.center_to_center", "sketch.line", "sketch.arc.center_point", "sketch.line", "sketch.arc.center_point"]);
+  expect(curves[0]!.params).toEqual({ p0: [-10, 5], p1: [10, 5], width: 10 });
+  const [lo, end1, hi, end0] = curves.slice(1).map((c) => c.params);
+  expect(lo).toEqual({ points: [["-travel / 2", -5], ["travel / 2", -5]] });
+  expect(end1).toEqual({ center: ["travel / 2", 0], start: ["travel / 2", -5], end: ["travel / 2", 5], clockwise: false });
+  expect(hi).toEqual({ points: [["travel / 2", 5], ["-travel / 2", 5]] });
+  expect(end0).toEqual({ center: ["-travel / 2", 0], start: ["-travel / 2", 5], end: ["-travel / 2", -5], clockwise: false });
+  expect(compiler.report.expanded).toEqual([expect.stringContaining("two lines and two arcs")]);
+  const [round] = render(
+    <extrude h={1}>
+      <slot length={10} width={10} />
+    </extrude>,
+  );
+  await expect(compiler.solid(round!, origin)).rejects.toThrow("the length must be above the width");
 });

@@ -27,6 +27,14 @@ interface Case {
 
 const cases: Case[] = [
   {
+    // Each slot is a rectangle travel × bolt between two half circles of the bolt's diameter.
+    file: "slide-plate.tsx",
+    body: "slide",
+    faces: 14,
+    volume: ({ width = 80, depth = 40, thickness: t = 4, travel = 30, bolt = 5.5 }) => (width * depth - 2 * (travel * bolt + PI * (bolt / 2) ** 2)) * t,
+    changes: [{ travel: 60 }, { bolt: 8 }, { depth: 60 }, { width: 120, thickness: 6 }],
+  },
+  {
     file: "nema17-mount.tsx",
     body: "mount",
     faces: 23,
