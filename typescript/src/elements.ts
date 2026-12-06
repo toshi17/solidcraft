@@ -130,6 +130,26 @@ export interface PolygonProps extends Placement2D {
   points: Vec2[];
   z?: number;
 }
+/** Words as outlines: `<text height={6}>LABEL</text>`, the baseline starting at the position. */
+export interface TextProps extends Placement2D {
+  /** The words; a line break (`\n` in a string) starts a new line. */
+  children: string | number | (string | number)[];
+  /** The capital height in mm. Default 5. */
+  height?: number;
+  /** The lines against the position. Default "left". */
+  align?: "left" | "center" | "right";
+  /** The baseline's direction, degrees counter-clockwise from the sketch's x. Default 0. */
+  angle?: number;
+  /** An installed font's family or full name, or a .ttf or .otf file. Default: the built-in Liberation Sans. */
+  font?: string;
+  bold?: boolean;
+  italic?: boolean;
+  /** Extra space between letters, in mm. Default 0. */
+  letterSpacing?: number;
+  /** The line distance as a multiple of the font's. Default 1. */
+  lineSpacing?: number;
+  z?: number;
+}
 export interface SlotProps extends Placement2D {
   /** Overall length along sketch X. */
   length: number;
@@ -276,6 +296,7 @@ export interface IntrinsicElements {
   ellipse: EllipseProps;
   polygon: PolygonProps;
   slot: SlotProps;
+  text: TextProps;
   line: LineProps;
   arc: ArcProps;
   fillet: FilletProps;

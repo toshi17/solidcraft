@@ -36,7 +36,7 @@ export interface CompileReport {
 }
 
 const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft", "pipe"]);
-const SHAPES2D = new Set(["rect", "roundedRect", "circle", "ellipse", "polygon", "slot", "line", "arc"]);
+const SHAPES2D = new Set(["rect", "roundedRect", "circle", "ellipse", "polygon", "slot", "text", "line", "arc"]);
 
 export class Compiler {
   private bodies = 0;
@@ -425,6 +425,23 @@ export class Compiler {
         const alongX = rx.v >= ry.v;
         const major = alongX ? P(cx.add(rx), cy) : P(cx, cy.add(ry));
         await this.run("sketch.ellipse", { center: P(cx, cy), major, minor_radius: L(alongX ? ry : rx, "minor radius"), axes: false }, n);
+        return [];
+      }
+      case "text": {
+        const text = String(p.text ?? "");
+        if (!text.trim()) throw new CompileError(`<text>${where(n.source)} has no words`);
+        if (p.align !== undefined && !["left", "center", "right"].includes(p.align as string))
+          throw new CompileError(`<text>${where(n.source)}: align is left, center or right`);
+        const params: Record<string, unknown> = { at: P(cx, cy), text };
+        if (p.height !== undefined) params.height = L(p.height, "height");
+        if (p.align !== undefined) params.align = p.align;
+        if (p.angle !== undefined) params.angle = this.ex(p.angle, "angle", `<text>${where(n.source)} angle`);
+        if (p.font !== undefined) params.font = p.font;
+        if (p.bold !== undefined) params.bold = p.bold;
+        if (p.italic !== undefined) params.italic = p.italic;
+        if (p.letterSpacing !== undefined) params.letter_spacing = L(p.letterSpacing, "letter spacing");
+        if (p.lineSpacing !== undefined) params.line_spacing = this.ex(p.lineSpacing, "count", `<text>${where(n.source)} line spacing`);
+        await this.run("sketch.text", params, n);
         return [];
       }
       case "rect":
