@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,33 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a cylinder or cone along an axis starts at its base, or half its height back when centred", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <union>
+      <cylinder axis="y" x={1} d={4} h={10} />
+      <cylinder axis="x" center x={5} d={2} h={10} />
+      <cone axis={[0, 0, -2]} z={3} d1={4} h={6} />
+      <cylinder d={2} h={4} />
+    </union>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b, c, d] = log.filter((x) => x.command === "solid.cylinder" || x.command === "solid.cone").map((x) => x.params);
+  expect(a).toMatchObject({ axis: "Y", base: [1, 0, 0] });
+  expect(b).toMatchObject({ axis: "X", base: [0, 0, 0] });
+  expect(c).toMatchObject({ axis: [0, 0, -1], base: [0, 0, 3] });
+  expect(d.axis).toBeUndefined();
+  expect(compiler.report.fixed).toEqual([]);
+});
+
+test("a cylinder's axis that moves with a parameter keeps its value, and says so", async () => {
+  const compiler = new Compiler({ run: async () => ({}) } as never, { k: { type: "number", default: 1, unit: "" } });
+  compiler.paramValues = { k: 1 };
+  const [node] = render(<cylinder axis={[new Lin(1, { k: 1 }) as never, 0, 0]} d={2} h={4} />);
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] });
+  expect(compiler.report.fixed).toEqual([expect.stringMatching(/^<cylinder> \(compiler\.test\.tsx:\d+\) axis: \[1, 0, 0\] \(a direction, kept as numbers\)$/)]);
 });

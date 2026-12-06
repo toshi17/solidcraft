@@ -101,6 +101,27 @@ export class Compiler {
     return { off: [ctx.off[0].add(d[0]), ctx.off[1].add(d[1]), ctx.off[2].add(d[2])] };
   }
 
+  /**
+   * A cylinder's or cone's axis: what to send (an axis letter, or a direction as given) and its
+   * unit vector. A direction is a set of numbers; one that moves with a parameter is reported.
+   */
+  private axisDir(a: unknown, n: Node): { given?: string | number[]; unit: [number, number, number] } {
+    if (a === undefined) return { unit: [0, 0, 1] };
+    const at = `<${n.tag}>${where(n.source)}`;
+    if (typeof a === "string") {
+      const unit = ({ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const)[a.toLowerCase() as "x" | "y" | "z"];
+      if (!unit) throw new CompileError(`${at}: axis is x, y, z or [x, y, z]`);
+      return { given: a.toUpperCase(), unit: [...unit] };
+    }
+    if (!Array.isArray(a) || a.length !== 3) throw new CompileError(`${at}: axis is x, y, z or [x, y, z]`);
+    const v = a.map((c, i) => lin(c, `${n.tag}.axis[${i}]`));
+    if (v.some((c) => c.linked)) this.report.fixed.push(`${at} axis: [${v.map((c) => tidy(c.v)).join(", ")}] (a direction, kept as numbers)`);
+    const len = Math.hypot(v[0]!.v, v[1]!.v, v[2]!.v);
+    if (len < 1e-12) throw new CompileError(`${at}: axis has no length`);
+    const unit = v.map((c) => c.v / len) as [number, number, number];
+    return { given: unit.map(tidy), unit };
+  }
+
   private featureName(n: Node, label: string): string {
     const given = typeof n.props.name === "string" && n.tag !== "part" ? n.props.name : undefined;
     const file = n.source?.fileName?.split(/[\\/]/).pop();
@@ -267,15 +288,18 @@ export class Compiler {
       case "cone": {
         const h = lin(p.h ?? p.height, `${n.tag}.h`);
         const zc = centerSpec(p.center)[2];
-        const base: V3 = [o[0], o[1], zc ? o[2].sub(h.scale(0.5)) : o[2]];
+        const axis = this.axisDir(p.axis, n);
+        // centred: the base is half the height back along the axis
+        const base: V3 = zc ? [o[0].sub(h.scale(0.5 * axis.unit[0])), o[1].sub(h.scale(0.5 * axis.unit[1])), o[2].sub(h.scale(0.5 * axis.unit[2]))] : o;
         const name = this.featureName(n, n.tag === "cone" ? "Cone" : "Cylinder");
+        const dir = axis.given === undefined ? {} : { axis: axis.given };
         if (n.tag === "cylinder") {
           const r = radius(p, n);
-          await this.run("solid.cylinder", { radius: L(r, "radius"), height: L(h, "height"), base: this.pt(base, "cylinder.base"), name, ...common }, n);
+          await this.run("solid.cylinder", { radius: L(r, "radius"), height: L(h, "height"), base: this.pt(base, "cylinder.base"), ...dir, name, ...common }, n);
         } else {
           const r1 = p.r1 !== undefined ? lin(p.r1, "r1") : lin(p.d1, "d1").scale(0.5);
           const r2 = p.r2 !== undefined ? lin(p.r2, "r2") : p.d2 !== undefined ? lin(p.d2, "d2").scale(0.5) : Lin.of(0);
-          await this.run("solid.cone", { radius: L(r1, "r1"), top_radius: L(r2, "r2"), height: L(h, "height"), base: this.pt(base, "cone.base"), name, ...common }, n);
+          await this.run("solid.cone", { radius: L(r1, "r1"), top_radius: L(r2, "r2"), height: L(h, "height"), base: this.pt(base, "cone.base"), ...dir, name, ...common }, n);
         }
         return name;
       }
