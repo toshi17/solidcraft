@@ -484,7 +484,22 @@ export class Compiler {
         const len = lin(p.length ?? p.w ?? p.l, "slot.length");
         const wd = lin(p.width ?? p.h ?? p.d, "slot.width");
         const half = len.sub(wd).scale(0.5);
-        await this.run("sketch.slot.center_to_center", { p0: P(cx.sub(half), cy), p1: P(cx.add(half), cy), width: L(wd, "width") }, n);
+        if (!(half.v > 0)) throw new CompileError(`<slot>${where(n.source)}: the length must be above the width`);
+        const [x0, x1] = [cx.sub(half), cx.add(half)];
+        if (!x0.linked && !x1.linked && !cy.linked) {
+          await this.run("sketch.slot.center_to_center", { p0: P(x0, cy), p1: P(x1, cy), width: L(wd, "width") }, n);
+          return [];
+        }
+        // sketch.slot takes its end centres as numbers only, so a slot whose ends follow a
+        // parameter is drawn as its two sides and two round ends, which join where they share
+        // the same coordinate expressions
+        this.report.expanded.push(`<slot>${where(n.source)}: two lines and two arcs, as its ends follow parameters`);
+        const r = wd.scale(0.5);
+        const [lo, hi] = [cy.sub(r), cy.add(r)];
+        await this.run("sketch.line", { points: [P(x0, lo), P(x1, lo)] }, n);
+        await this.run("sketch.arc.center_point", { center: P(x1, cy), start: P(x1, lo), end: P(x1, hi), clockwise: false }, n);
+        await this.run("sketch.line", { points: [P(x1, hi), P(x0, hi)] }, n);
+        await this.run("sketch.arc.center_point", { center: P(x0, cy), start: P(x0, hi), end: P(x0, lo), clockwise: false }, n);
         return [];
       }
       case "line": {
