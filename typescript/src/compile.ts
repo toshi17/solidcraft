@@ -36,7 +36,7 @@ export interface CompileReport {
 }
 
 const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft", "pipe"]);
-const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot", "line", "arc"]);
+const SHAPES2D = new Set(["rect", "roundedRect", "circle", "ellipse", "polygon", "slot", "line", "arc"]);
 
 export class Compiler {
   private bodies = 0;
@@ -415,6 +415,16 @@ export class Compiler {
       case "circle": {
         const r = radius(p, n);
         await this.run("sketch.circle.center", { center: P(cx, cy), radius: L(r, "radius") }, n);
+        return [];
+      }
+      case "ellipse": {
+        // SolidCraft's ellipse takes the end of its major axis and the minor radius
+        const rx = lin(p.rx, "ellipse.rx");
+        const ry = lin(p.ry, "ellipse.ry");
+        if (!(rx.v > 0 && ry.v > 0)) throw new CompileError(`<ellipse>${where(n.source)}: rx and ry must be above 0`);
+        const alongX = rx.v >= ry.v;
+        const major = alongX ? P(cx.add(rx), cy) : P(cx, cy.add(ry));
+        await this.run("sketch.ellipse", { center: P(cx, cy), major, minor_radius: L(alongX ? ry : rx, "minor radius"), axes: false }, n);
         return [];
       }
       case "rect":

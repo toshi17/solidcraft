@@ -51,8 +51,9 @@ files as they are.
 | `defineParams` (number, int) | user parameters (`parameters.add`); every number in the tree that moves in proportion with one is written as an expression naming it (`size / 2 - 3`) |
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
+| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<ellipse>`, `<polygon>`, `<slot>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<ellipse rx ry>` | `sketch.ellipse` about the position, its major axis along the longer radius |
 | `<cylinder axis>`, `<cone axis>` (`"x"`, `"y"`, `"z"` or `[x, y, z]`, default z) | the primitive's own `axis`: it runs from its base along it, or is centred on its position with `center` |
-| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
 | `<extrude symmetric>`, `<extrude reverse>`, `<extrude throughAll>` | `solid.extrude` with `direction: symmetric` (h is the whole thickness, half each side) or `negative`, and `through_all` for a cut |
 | `<line from to>`, `<arc from to center>`, `<arc from to through>` | `sketch.line`, `sketch.arc.center_point`, `sketch.arc.three_point` |
 | `<pipe d wall plane>` with `<line>`s and `<arc>`s | `solid.pipe` along those curves, in order: a round tube, hollow with `wall` |
