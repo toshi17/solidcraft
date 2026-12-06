@@ -57,6 +57,7 @@ files as they are.
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
+| `<thread size modeled length>` | `solid.thread` on the cylindrical face at its position: cosmetic, or with `modeled` the thread's groove cut into the body |
 | `<linearPattern>`, `<polarPattern>` | `solid.pattern.rectangular` (a pattern of a pattern is one feature with two directions) and `solid.pattern.circular` of the features inside |
 | `<translate>`, `x`/`y`/`z`/`at` | positions and sketch planes (expressions, so they follow parameters) |
 | `<rotate>` | `solid.move` features on the body it turns |
@@ -95,6 +96,28 @@ Inside `<pipe>`, the lines and arcs, in order and end to end, are the line a rou
   <line from={[reach + bend, bend]} to={[reach + bend, bend + rise]} />
 </pipe>
 ```
+
+## Threads
+
+`<thread>` goes after the body in `<union>` or `<difference>`, as `<hole>` does. Its position is a
+point on the cylindrical face to thread: a shaft's side, or a hole's wall. The thread starts at the
+face's free end, or at the end nearest `from`. `size` is read by SolidCraft's thread service
+(`"M8"`, `"M8x1"`, `"1/4-20 UNC"`, `"Tr20x4"`). Without `modeled` the thread is cosmetic and leaves
+the body as it is; with it, the face is set to the thread's size and the groove is cut, as a
+printed part needs.
+
+```tsx
+<union>
+  <cylinder d={8} h={length} />
+  <thread x={4} z={2} size="M8" modeled length={threaded} />
+</union>
+```
+
+The position and `from` are picks, as the edges of a fillet are: SolidCraft takes them as numbers,
+snaps each to a face and an end when the feature is made, and follows those faces when the design
+rebuilds. A position written with a parameter (`x={d / 2}`) is therefore kept as its value, and
+listed in the report with the other numbers that could not follow a parameter. `length` and
+`offset` follow parameters.
 
 ## Selectors
 

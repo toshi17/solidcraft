@@ -169,3 +169,34 @@ test("a pipe follows its lines and arcs in order, and takes nothing else", async
   );
   await expect(compiler.solid(bad!, origin)).rejects.toThrow("takes the <line>s and <arc>s");
 });
+
+test("a thread is picked on the face at its position and follows a length parameter", async () => {
+  const log: { command: string; params: any }[] = [];
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), {}) };
+  const compiler = new Compiler(s as never, { len: { type: "number", default: 20, unit: "mm" } });
+  compiler.paramValues = { len: 20 };
+  const [node] = render(
+    <union>
+      <cylinder d={8} h={30} />
+      <thread x={4} z={2} from={[0, 0, 0]} size="M8" modeled length={new Lin(20, { len: 1 }) as never} tip="start" />
+    </union>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(10)] });
+  const t = log.find((c) => c.command === "solid.thread")!.params;
+  expect(t).toMatchObject({ face: [4, 0, 12], from: [0, 0, 10], designation: "M8", modeled: true, length: "len", tip: "start" });
+  expect(compiler.report.fixed).toEqual([]);
+});
+
+test("a thread whose position follows a parameter keeps it as a value, and says so", async () => {
+  const s = { run: async () => ({}) };
+  const compiler = new Compiler(s as never, { d: { type: "number", default: 8, unit: "mm" } });
+  compiler.paramValues = { d: 8 };
+  const [node] = render(
+    <union>
+      <cylinder d={8} h={30} />
+      <thread x={new Lin(4, { d: 0.5 }) as never} z={2} size="M8" />
+    </union>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] });
+  expect(compiler.report.fixed).toEqual([expect.stringMatching(/^<thread> \(compiler\.test\.tsx:\d+\) position: \[4, 0, 2\] \(follows d; a pick, kept as a value\)$/)]);
+});

@@ -164,6 +164,29 @@ export interface HoleProps extends Placement {
   head?: string;
   direction?: Vec3;
 }
+/**
+ * A screw thread on the cylindrical face of the body at its position (x, y, z on the face), from
+ * the face's free end, or the end nearest `from`. Cosmetic unless `modeled`.
+ */
+export interface ThreadProps extends Placement {
+  /** The size as SolidCraft's thread service reads it: "M8", "M8x1", "1/4-20 UNC", "Tr20x4", ... */
+  size: string;
+  /** The series key, when `size` alone is not enough (iso_metric_fine, unc, ...). */
+  series?: string;
+  /** Tolerance class: "6g" on a shaft, "6H" in a hole. Default: the series' own. */
+  class?: string;
+  /** Cut the thread's groove into the body (and set the face to the thread's size). Default: false, cosmetic. */
+  modeled?: boolean;
+  /** How far it runs; default the whole face. */
+  length?: number;
+  /** How far in from the end the thread starts. */
+  offset?: number;
+  /** A point near the end of the face the thread starts at. */
+  from?: Vec3;
+  hand?: "right" | "left";
+  /** Chamfered ends: the start, or both free ends. */
+  tip?: "none" | "start" | "both";
+}
 export interface PolarPatternProps extends Placement, Children {
   count: number;
   angle?: number;
@@ -223,6 +246,7 @@ export interface IntrinsicElements {
   fillet: FilletProps;
   chamfer: ChamferProps;
   hole: HoleProps;
+  thread: ThreadProps;
   polarPattern: PolarPatternProps;
   linearPattern: LinearPatternProps;
 }
