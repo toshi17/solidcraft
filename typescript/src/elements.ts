@@ -79,6 +79,16 @@ export interface ExtrudeProps extends Placement, Children {
   /** Inside <difference>: cut through every body in the way, with no `h` (with `symmetric`, both ways). */
   throughAll?: boolean;
 }
+/**
+ * A round tube swept along the `<line>`s and `<arc>`s inside it, in order, end to end (an open
+ * chain, or a closed one), drawn on `plane` as in `<extrude>`. Solid unless `wall` is given.
+ */
+export interface PipeProps extends Placement, Children, Round {
+  /** Wall thickness of a hollow tube: above 0 and less than the radius. */
+  wall?: number;
+  /** Sketch plane of the path: XY (default), XZ (sketch y is +Z) or YZ. */
+  plane?: "XY" | "XZ" | "YZ";
+}
 /** Revolves 2D shapes about Z: sketch x is the radius, sketch y the height. */
 export interface RevolveProps extends Placement, Children {
   angle?: number;
@@ -115,6 +125,25 @@ export interface SlotProps extends Placement2D {
   length: number;
   width: number;
 }
+/** A straight line from `from` to `to`. Lines and arcs whose ends meet make a profile. */
+export interface LineProps extends Placement2D {
+  from: Vec2;
+  to: Vec2;
+  z?: number;
+}
+/**
+ * An arc from `from` to `to`: about `center` (counter-clockwise unless `clockwise`; `to` at the
+ * same distance from it as `from`), or through `through`.
+ */
+export interface ArcProps extends Placement2D {
+  from: Vec2;
+  to: Vec2;
+  center?: Vec2;
+  through?: Vec2;
+  /** With `center`: go clockwise from `from` to `to`. */
+  clockwise?: boolean;
+  z?: number;
+}
 export interface FilletProps extends Placement, Children {
   radius?: number;
   r?: number;
@@ -140,6 +169,29 @@ export interface HoleProps extends Placement {
   /** With size: the screw head's recess, "ISO 4762" (socket head), "ISO 7380-1", "ISO 10642". */
   head?: string;
   direction?: Vec3;
+}
+/**
+ * A screw thread on the cylindrical face of the body at its position (x, y, z on the face), from
+ * the face's free end, or the end nearest `from`. Cosmetic unless `modeled`.
+ */
+export interface ThreadProps extends Placement {
+  /** The size as SolidCraft's thread service reads it: "M8", "M8x1", "1/4-20 UNC", "Tr20x4", ... */
+  size: string;
+  /** The series key, when `size` alone is not enough (iso_metric_fine, unc, ...). */
+  series?: string;
+  /** Tolerance class: "6g" on a shaft, "6H" in a hole. Default: the series' own. */
+  class?: string;
+  /** Cut the thread's groove into the body (and set the face to the thread's size). Default: false, cosmetic. */
+  modeled?: boolean;
+  /** How far it runs; default the whole face. */
+  length?: number;
+  /** How far in from the end the thread starts. */
+  offset?: number;
+  /** A point near the end of the face the thread starts at. */
+  from?: Vec3;
+  hand?: "right" | "left";
+  /** Chamfered ends: the start, or both free ends. */
+  tip?: "none" | "start" | "both";
 }
 export interface PolarPatternProps extends Placement, Children {
   count: number;
@@ -188,15 +240,19 @@ export interface IntrinsicElements {
   extrude: ExtrudeProps;
   revolve: RevolveProps;
   loft: LoftProps;
+  pipe: PipeProps;
   section: SectionProps;
   rect: RectProps;
   roundedRect: RoundedRectProps;
   circle: CircleProps;
   polygon: PolygonProps;
   slot: SlotProps;
+  line: LineProps;
+  arc: ArcProps;
   fillet: FilletProps;
   chamfer: ChamferProps;
   hole: HoleProps;
+  thread: ThreadProps;
   polarPattern: PolarPatternProps;
   linearPattern: LinearPatternProps;
 }

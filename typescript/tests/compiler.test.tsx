@@ -147,3 +147,107 @@ test("an extrude goes both ways, the other way, or through everything as its pro
     "throughAll has no h",
   );
 });
+
+/** A session that records the commands it is sent, and names each curve a line or an arc makes. */
+function recorder() {
+  const log: { command: string; params: any }[] = [];
+  let k = 0;
+  const curve = (command: string) => command === "sketch.line" || command.startsWith("sketch.arc.");
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), curve(command) ? { created: { curves: [`c${++k}`] } } : {}) };
+  return { log, compiler: new Compiler(s as never, {}) };
+}
+const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+
+test("lines and arcs are drawn as the sketch commands they name, moved by their position", async () => {
+  const { log, compiler } = recorder();
+  const [node] = render(
+    <extrude h={2} x={1}>
+      <line from={[0, 0]} to={[10, 0]} />
+      <arc center={[10, 5]} from={[10, 0]} to={[10, 10]} clockwise />
+      <arc from={[10, 10]} through={[5, 12]} to={[0, 10]} />
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const draw = log.filter((c) => c.command.startsWith("sketch.") && c.command !== "sketch.create" && c.command !== "sketch.finish");
+  expect(draw).toEqual([
+    { command: "sketch.line", params: { points: [[0, 0], [10, 0]] } },
+    { command: "sketch.arc.center_point", params: { center: [10, 5], start: [10, 0], end: [10, 10], clockwise: true } },
+    { command: "sketch.arc.three_point", params: { start: [10, 10], through: [5, 12], end: [0, 10] } },
+  ]);
+  expect(log[0]!.params.plane.origin).toEqual([1, 0, 0]);
+});
+
+test("an arc whose ends are not at the same distance from its center, or a clockwise arc through a point, is an error", async () => {
+  const { compiler } = recorder();
+  const [node] = render(
+    <extrude h={2}>
+      <arc center={[10, 5]} from={[10, 0]} to={[10, 11]} />
+    </extrude>,
+  );
+  await expect(compiler.solid(node!, origin)).rejects.toThrow("must be the same");
+  const [both] = render(
+    <extrude h={2}>
+      <arc from={[0, 0]} through={[1, 1]} to={[2, 0]} clockwise />
+    </extrude>,
+  );
+  await expect(compiler.solid(both!, origin)).rejects.toThrow("clockwise only applies with center");
+});
+
+test("a line or an arc that SolidCraft reports no curve for is an error", async () => {
+  const s = { run: async () => ({}) };
+  const [node] = render(
+    <pipe d={4}>
+      <line from={[0, 0]} to={[10, 0]} />
+    </pipe>,
+  );
+  await expect(new Compiler(s as never, {}).solid(node!, origin)).rejects.toThrow("reported no curve");
+});
+
+test("a pipe follows its lines and arcs in order, and takes nothing else", async () => {
+  const { log, compiler } = recorder();
+  const [pipe] = render(
+    <pipe d={4} wall={1}>
+      <line from={[0, 0]} to={[10, 0]} />
+      <arc center={[10, 5]} from={[10, 0]} to={[15, 5]} />
+    </pipe>,
+  );
+  await compiler.solid(pipe!, origin);
+  expect(log.find((c) => c.command === "solid.pipe")!.params).toMatchObject({ path: ["c1", "c2"], diameter: 4, wall: 1 });
+  const [bad] = render(
+    <pipe d={4}>
+      <circle r={5} />
+    </pipe>,
+  );
+  await expect(compiler.solid(bad!, origin)).rejects.toThrow("takes the <line>s and <arc>s");
+});
+
+test("a thread is picked on the face at its position and follows a length parameter", async () => {
+  const log: { command: string; params: any }[] = [];
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), {}) };
+  const compiler = new Compiler(s as never, { len: { type: "number", default: 20, unit: "mm" } });
+  compiler.paramValues = { len: 20 };
+  const [node] = render(
+    <union>
+      <cylinder d={8} h={30} />
+      <thread x={4} z={2} from={[0, 0, 0]} size="M8" modeled length={new Lin(20, { len: 1 }) as never} tip="start" />
+    </union>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(10)] });
+  const t = log.find((c) => c.command === "solid.thread")!.params;
+  expect(t).toMatchObject({ face: [4, 0, 12], from: [0, 0, 10], designation: "M8", modeled: true, length: "len", tip: "start" });
+  expect(compiler.report.fixed).toEqual([]);
+});
+
+test("a thread whose position follows a parameter keeps it as a value, and says so", async () => {
+  const s = { run: async () => ({}) };
+  const compiler = new Compiler(s as never, { d: { type: "number", default: 8, unit: "mm" } });
+  compiler.paramValues = { d: 8 };
+  const [node] = render(
+    <union>
+      <cylinder d={8} h={30} />
+      <thread x={new Lin(4, { d: 0.5 }) as never} z={2} size="M8" />
+    </union>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] });
+  expect(compiler.report.fixed).toEqual([expect.stringMatching(/^<thread> \(compiler\.test\.tsx:\d+\) position: \[4, 0, 2\] \(follows d; a pick, kept as a value\)$/)]);
+});

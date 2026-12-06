@@ -1,11 +1,15 @@
 // Each example builds into a SolidCraft design, saves, reopens and rebuilds to the same body,
 // with the volume worked out by hand; and the saved design's parameters still drive it
 // (`solidcraft-cli eval --param`), which only works when the history is real.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, locateCli, reopen, type Module } from "../src/index.ts";
+
+// Building an example, reopening it and rebuilding it once per parameter change takes seconds, more
+// than bun's 5 s default. bun test does not read a timeout from bunfig.toml, so it is set here.
+setDefaultTimeout(120_000);
 
 const dir = mkdtempSync(join(tmpdir(), "solidcraft-ts-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -88,6 +92,24 @@ const cases: Case[] = [
       width * depth * height - PI * (bore / 2) ** 2 * depth + width * (depth / 2) * foot,
     changes: [{ width: 50 }, { depth: 30 }, { bore: 12 }, { foot: 8 }],
   },
+  {
+    // Both ends are half circles; the tear drop is a half circle and a right triangle below it.
+    file: "lever.tsx",
+    body: "lever",
+    faces: 10,
+    volume: ({ length = 60, width = 16, thickness: t = 5, drop = 4 }) =>
+      (length * width + PI * (width / 2) ** 2 - PI * (width / 4) ** 2 - (PI * drop * drop) / 2 - drop * drop) * t,
+    changes: [{ length: 90 }, { width: 24 }, { drop: 5 }],
+  },
+  {
+    // A swept ring's area times the centre line's length (Pappus holds round the bend too).
+    file: "rail.tsx",
+    body: "rail",
+    faces: 8,
+    volume: ({ reach = 50, rise = 40, bend = 15, diameter = 10, wall = 1.5 }) =>
+      PI * ((diameter / 2) ** 2 - (diameter / 2 - wall) ** 2) * (reach + (PI * bend) / 2 + rise),
+    changes: [{ reach: 80 }, { bend: 25 }, { wall: 2.5 }, { diameter: 14 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
@@ -117,3 +139,31 @@ for (const c of cases) {
     }
   });
 }
+
+test("bolt.tsx cuts a thread whose groove takes the same material from each millimetre", async () => {
+  // The groove's section is the same all along a modelled thread, so the material it takes is
+  // its threaded length times a constant k, at any length. k is above 0 and below the ring
+  // between the shaft (d = 8) and the external thread's minor diameter, d3 = d - 1.226869 P (ISO 724, P = 1.25).
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/bolt.tsx")) as Module;
+  const out = join(dir, "bolt.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => b.name)).toEqual(["bolt"]);
+  expect(r.bodies[0]!.faces).toBe(9);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  expect(rel(r.reopened!.bodies[0]!.volume, r.bodies[0]!.volume)).toBeLessThan(1e-9);
+  const plain = (length: number) => PI * 4 * 4 * length + PI * 6.5 * 6.5 * 5;
+  const ks: number[] = [];
+  for (const [length, threaded] of [[30, 20], [30, 12], [40, 30]] as const) {
+    const again = reopen(cli, out, { length: String(length), threaded: String(threaded) });
+    expect(again.errors).toEqual([]);
+    ks.push((plain(length) - again.bodies[0]!.volume) / threaded);
+  }
+  const d3 = 8 - 1.226869 * 1.25;
+  for (const k of ks) {
+    expect(k).toBeGreaterThan(0);
+    expect(k).toBeLessThan(PI * (16 - (d3 / 2) ** 2));
+    expect(rel(k, ks[0]!)).toBeLessThan(1e-4);
+  }
+}, 120_000);
