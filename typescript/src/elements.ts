@@ -135,6 +135,13 @@ export interface HoleProps extends Placement {
   head?: string;
   direction?: Vec3;
 }
+/**
+ * The body inside it and its mirror image across `plane`, joined: a plane through the position
+ * (x, y, z), square to X (YZ), Y (XZ) or Z (XY). Draw one half and mirror it for a symmetric part.
+ */
+export interface MirrorProps extends Placement, Children {
+  plane: "XY" | "XZ" | "YZ";
+}
 export interface PolarPatternProps extends Placement, Children {
   count: number;
   angle?: number;
@@ -191,6 +198,7 @@ export interface IntrinsicElements {
   fillet: FilletProps;
   chamfer: ChamferProps;
   hole: HoleProps;
+  mirror: MirrorProps;
   polarPattern: PolarPatternProps;
   linearPattern: LinearPatternProps;
 }

@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,26 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a mirror joins its body's copy across a plane through its own position", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, { w: { type: "number", default: 20, unit: "mm" } });
+  compiler.paramValues = { w: 20 };
+  const [node] = render(
+    <mirror plane="XZ" y={new Lin(10, { w: 0.5 }) as never}>
+      <box size={[4, 4, 4]} />
+    </mirror>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(1)] });
+  const box = log.find((c) => c.command === "solid.box")!.params;
+  expect(box.center).toEqual([2, 2, 3]); // the half is not moved by the mirror's position
+  const m = log.find((c) => c.command === "solid.mirror")!.params;
+  expect(m).toMatchObject({ bodies: [box.body_name], plane: { origin: [0, "w / 2", 1], normal: [0, 1, 0] }, combine: true });
+  const [bad] = render(
+    <mirror plane={"AB" as never}>
+      <box size={1} />
+    </mirror>,
+  );
+  await expect(compiler.solid(bad!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] })).rejects.toThrow("plane is XY, XZ or YZ");
 });
