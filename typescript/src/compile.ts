@@ -34,7 +34,7 @@ export interface CompileReport {
 }
 
 const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft"]);
-const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot"]);
+const SHAPES2D = new Set(["rect", "roundedRect", "circle", "polygon", "slot", "spline"]);
 
 export class Compiler {
   private bodies = 0;
@@ -382,6 +382,14 @@ export class Compiler {
         const pts = p.points as unknown[];
         if (!Array.isArray(pts) || pts.length < 3) throw new CompileError(`<polygon>${where(n.source)} needs 3 or more points`);
         await this.run("sketch.line", { points: pts.map((q) => P(cx.add(lin((q as unknown[])[0], "x")), cy.add(lin((q as unknown[])[1], "y")))), closed: true }, n);
+        return;
+      }
+      case "spline": {
+        const pts = p.points as unknown[];
+        const closed = p.closed === true;
+        if (!Array.isArray(pts) || pts.length < (closed ? 3 : 2)) throw new CompileError(`<spline>${where(n.source)} needs ${closed ? "3 or more points when closed" : "2 or more points"}`);
+        const points = pts.map((q) => P(cx.add(lin((q as unknown[])[0], "x")), cy.add(lin((q as unknown[])[1], "y"))));
+        await this.run("sketch.spline.fit_point", closed ? { points, periodic: true } : { points }, n);
         return;
       }
       case "slot": {

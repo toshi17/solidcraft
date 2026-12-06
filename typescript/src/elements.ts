@@ -104,6 +104,13 @@ export interface PolygonProps extends Placement2D {
   points: Vec2[];
   z?: number;
 }
+/** A smooth curve through its points, from the position. */
+export interface SplineProps extends Placement2D {
+  points: Vec2[];
+  /** Close it smoothly back to the first point, a profile on its own. Default false: open, ending at the last point. */
+  closed?: boolean;
+  z?: number;
+}
 export interface SlotProps extends Placement2D {
   /** Overall length along sketch X. */
   length: number;
@@ -188,6 +195,7 @@ export interface IntrinsicElements {
   circle: CircleProps;
   polygon: PolygonProps;
   slot: SlotProps;
+  spline: SplineProps;
   fillet: FilletProps;
   chamfer: ChamferProps;
   hole: HoleProps;

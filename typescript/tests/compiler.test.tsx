@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,26 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a spline is drawn through its points from the position, closed only when asked", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <extrude h={1}>
+      <spline x={10} closed points={[[0, 0], [5, 5], [0, 10]]} />
+      <spline points={[[0, 0], [5, 5]]} />
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b] = log.filter((c) => c.command === "sketch.spline.fit_point").map((c) => c.params);
+  expect(a).toEqual({ points: [[10, 0], [15, 5], [10, 10]], periodic: true });
+  expect(b).toEqual({ points: [[0, 0], [5, 5]] });
+  const [short] = render(
+    <extrude h={1}>
+      <spline closed points={[[0, 0], [5, 5]]} />
+    </extrude>,
+  );
+  await expect(compiler.solid(short!, origin)).rejects.toThrow("needs 3 or more points when closed");
 });
