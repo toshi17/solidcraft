@@ -486,9 +486,9 @@ test("a coil sends the two of turns, pitch and height it is given", async () => 
 
 test("a split keeps one side of its children and removes the other", async () => {
   const log: { command: string; params: any }[] = [];
-  // like SolidCraft: the split body stays the piece the normal points to, the other is made
+  // like SolidCraft: the split body stays the piece the normal points to, the other is made, named body_name
   const session = {
-    run: async (command: string, params: any) => (log.push({ command, params }), command === "solid.split_body" ? { created_bodies: [`${params.body} (1)`] } : {}),
+    run: async (command: string, params: any) => (log.push({ command, params }), command === "solid.split_body" ? { created_bodies: [params.body_name] } : {}),
   };
   const compiler = new Compiler(session as never, {});
   const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
@@ -502,14 +502,15 @@ test("a split keeps one side of its children and removes the other", async () =>
       </split>
     </>,
   );
-  expect(await compiler.solid(below!, origin)).toBe("__tmp1 (1)");
-  expect(await compiler.solid(above!, origin)).toBe("__tmp2");
+  // each new piece has a name of its own (__tmp2, __tmp4), never "<body> (1)" again
+  expect(await compiler.solid(below!, origin)).toBe("__tmp2");
+  expect(await compiler.solid(above!, origin)).toBe("__tmp3");
   const steps = log.filter((c) => c.command.startsWith("solid.split") || c.command === "solid.remove").map((c) => [c.command, c.params.plane ?? c.params.bodies]);
   expect(steps).toEqual([
     ["solid.split_body", { origin: [0, 0, 4], normal: [0, 0, 1] }],
     ["solid.remove", ["__tmp1"]],
     ["solid.split_body", { origin: [2, 0, 0], normal: [1, 0, 0] }],
-    ["solid.remove", ["__tmp2 (1)"]],
+    ["solid.remove", ["__tmp4"]],
   ]);
   const [noKeep] = render(
     // @ts-expect-error keep is required
