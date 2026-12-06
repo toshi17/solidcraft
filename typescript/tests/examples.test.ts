@@ -83,6 +83,24 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
+  {
+    // Both ends are half circles; the tear drop is a half circle and a right triangle below it.
+    file: "lever.tsx",
+    body: "lever",
+    faces: 10,
+    volume: ({ length = 60, width = 16, thickness: t = 5, drop = 4 }) =>
+      (length * width + PI * (width / 2) ** 2 - PI * (width / 4) ** 2 - (PI * drop * drop) / 2 - drop * drop) * t,
+    changes: [{ length: 90 }, { width: 24 }, { drop: 5 }],
+  },
+  {
+    // A swept ring's area times the centre line's length (Pappus holds round the bend too).
+    file: "rail.tsx",
+    body: "rail",
+    faces: 8,
+    volume: ({ reach = 50, rise = 40, bend = 15, diameter = 10, wall = 1.5 }) =>
+      PI * ((diameter / 2) ** 2 - (diameter / 2 - wall) ** 2) * (reach + (PI * bend) / 2 + rise),
+    changes: [{ reach: 80 }, { bend: 25 }, { wall: 2.5 }, { diameter: 14 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
