@@ -84,6 +84,18 @@ const cases: Case[] = [
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
   {
+    // The plate, less the bore along its width, with the pin and a frustum of height 8 (radii
+    // (t - 2) / 2 and 1): pi h (r1^2 + r1 r2 + r2^2) / 3.
+    file: "pin-plate.tsx",
+    body: "plate",
+    faces: 11,
+    volume: ({ width = 60, depth = 30, thickness: t = 12, pin = 8, reach = 15, bore = 6 }) => {
+      const r1 = (t - 2) / 2;
+      return width * depth * t - PI * (bore / 2) ** 2 * width + PI * (pin / 2) ** 2 * reach + (PI * 8 * (r1 * r1 + r1 + 1)) / 3;
+    },
+    changes: [{ width: 90 }, { depth: 40 }, { thickness: 16 }, { reach: 25 }],
+  },
+  {
     // The block, less the bore through its depth, and the foot below it.
     file: "clamp.tsx",
     body: "clamp",

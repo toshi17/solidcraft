@@ -44,13 +44,17 @@ interface Round {
   d?: number;
   diameter?: number;
 }
+/** The direction from a cylinder's or cone's base to its top: x, y, z or [x, y, z]. Default z. */
+type AxisDir = "x" | "y" | "z" | "X" | "Y" | "Z" | Vec3;
 export interface CylinderProps extends Placement, Round {
   h?: number;
   height?: number;
-  /** Centre along Z; default: the base on the placement. */
+  /** Centre along the axis; default: the base on the placement. */
   center?: boolean;
+  axis?: AxisDir;
 }
 export interface ConeProps extends Placement {
+  axis?: AxisDir;
   r1?: number;
   r2?: number;
   d1?: number;

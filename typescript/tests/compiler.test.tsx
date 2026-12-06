@@ -97,6 +97,35 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(undefined, box).length).toBe(12);
 });
 
+test("a cylinder or cone along an axis starts at its base, or half its height back when centred", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <union>
+      <cylinder axis="y" x={1} d={4} h={10} />
+      <cylinder axis="x" center x={5} d={2} h={10} />
+      <cone axis={[0, 0, -2]} z={3} d1={4} h={6} />
+      <cylinder d={2} h={4} />
+    </union>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b, c, d] = log.filter((x) => x.command === "solid.cylinder" || x.command === "solid.cone").map((x) => x.params);
+  expect(a).toMatchObject({ axis: "Y", base: [1, 0, 0] });
+  expect(b).toMatchObject({ axis: "X", base: [0, 0, 0] });
+  expect(c).toMatchObject({ axis: [0, 0, -1], base: [0, 0, 3] });
+  expect(d.axis).toBeUndefined();
+  expect(compiler.report.fixed).toEqual([]);
+});
+
+test("a cylinder's axis that moves with a parameter keeps its value, and says so", async () => {
+  const compiler = new Compiler({ run: async () => ({}) } as never, { k: { type: "number", default: 1, unit: "" } });
+  compiler.paramValues = { k: 1 };
+  const [node] = render(<cylinder axis={[new Lin(1, { k: 1 }) as never, 0, 0]} d={2} h={4} />);
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] });
+  expect(compiler.report.fixed).toEqual([expect.stringMatching(/^<cylinder> \(compiler\.test\.tsx:\d+\) axis: \[1, 0, 0\] \(a direction, kept as numbers\)$/)]);
+});
+
 test("an extrude goes both ways, the other way, or through everything as its props say", async () => {
   const log: { command: string; params: any }[] = [];
   const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
