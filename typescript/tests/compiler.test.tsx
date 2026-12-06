@@ -2,7 +2,7 @@
 // reading edges and faces for selectors, and the commands each element becomes (sent to a
 // session that only records them).
 import { expect, test } from "bun:test";
-import { Compiler, defineParams, edges, faces, Lin, link, render, resolveEdges, resolveFaces, type ModelEdge, type ModelFace } from "../src/index.ts";
+import { Compiler, defineParams, type Element, edges, faces, Lin, link, render, resolveEdges, resolveFaces, type ModelEdge, type ModelFace } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -520,4 +520,73 @@ test("a split keeps one side of its children and removes the other", async () =>
   await expect(compiler.solid(noKeep!, origin)).rejects.toThrow('keep is "below" or "above"');
   const missed = new Compiler({ run: async (command: string) => (command === "solid.split_body" ? { created_bodies: [] } : {}) } as never, {});
   await expect(missed.solid(below!, origin)).rejects.toThrow("the plane must cut the solid in two, not 1 pieces");
+});
+
+test("a cell grid cuts or raises cells in the field its shapes draw, picking regions by points", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [cut, raised] = render(
+    <>
+      <difference>
+        <box w={40} d={40} h={4} />
+        <cellGrid x={20} y={20} size={6} web={2} clip="whole" margin={1} throughAll regions={[[5, 5], [-5, 5]]}>
+          <circle d={30} />
+          <rect w={4} h={40} />
+        </cellGrid>
+      </difference>
+      <union>
+        <box w={40} d={40} h={4} />
+        <cellGrid z={4} shape="polygon" sides={8} size={5} web={3} depth={2} angle={30}>
+          <rect w={40} h={40} center={false} />
+        </cellGrid>
+      </union>
+    </>,
+  );
+  await compiler.solid(cut!, origin);
+  await compiler.solid(raised!, origin);
+  const grids = log.filter((c) => c.command === "solid.cell_grid").map((c) => c.params);
+  expect(grids[0]).toMatchObject({ size: 6, web: 2, mode: "cut", clip: "whole", margin: 1, through_all: true, profiles: [{ point: [5, 5] }, { point: [-5, 5] }] });
+  expect(grids[0].depth).toBeUndefined();
+  expect(grids[1]).toMatchObject({ shape: "polygon", sides: 8, size: 5, web: 3, mode: "raised", depth: 2, angle: 30 });
+  expect(grids[1].through_all).toBeUndefined();
+  const sketches = log.filter((c) => c.command === "sketch.create").map((c) => c.params.plane.origin);
+  expect(sketches).toEqual([[20, 20, 0], [0, 0, 4]]);
+  const bad = async (el: Element, msg: string) => {
+    const [n] = render(el);
+    await expect(compiler.solid(n!, origin)).rejects.toThrow(msg);
+  };
+  await bad(
+    <union>
+      <box w={10} d={10} h={4} />
+      <cellGrid size={3} web={1} throughAll>
+        <rect w={8} h={8} />
+      </cellGrid>
+    </union>,
+    "throughAll cuts",
+  );
+  await bad(
+    <difference>
+      <box w={10} d={10} h={4} />
+      <cellGrid size={3} web={1}>
+        <rect w={8} h={8} />
+      </cellGrid>
+    </difference>,
+    "needs a depth",
+  );
+  await bad(
+    <intersection>
+      <box w={10} d={10} h={4} />
+      <cellGrid size={3} web={1} depth={1}>
+        <rect w={8} h={8} />
+      </cellGrid>
+    </intersection>,
+    "cannot be intersected",
+  );
+  await bad(
+    <cellGrid size={3} web={1} depth={1}>
+      <rect w={8} h={8} />
+    </cellGrid>,
+    "works on a body",
+  );
 });
