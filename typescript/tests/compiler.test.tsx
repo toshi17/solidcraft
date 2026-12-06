@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,39 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a text sends its words and only the style it sets", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const n = 3;
+  const [node] = render(
+    <extrude h={1}>
+      <text x={5}>No. {n}</text>
+      <text y={-10} height={4} align="center" angle={90} bold letterSpacing={0.5} lineSpacing={1.2}>
+        {"A\nB"}
+      </text>
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b] = log.filter((c) => c.command === "sketch.text").map((c) => c.params);
+  expect(a).toEqual({ at: [5, 0], text: "No. 3" });
+  expect(b).toEqual({ at: [0, -10], text: "A\nB", height: 4, align: "center", angle: 90, bold: true, letter_spacing: 0.5, line_spacing: 1.2 });
+  const [blank] = render(
+    <extrude h={1}>
+      <text> </text>
+    </extrude>,
+  );
+  await expect(compiler.solid(blank!, origin)).rejects.toThrow("has no words");
+  expect(() =>
+    render(
+      <extrude h={1}>
+        <text>
+          {/* @ts-expect-error a text holds words only */}
+          <circle r={1} />
+        </text>
+      </extrude>,
+    ),
+  ).toThrow("holds only words, not elements");
 });

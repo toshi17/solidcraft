@@ -108,3 +108,31 @@ for (const c of cases) {
     }
   });
 }
+
+test("nameplate.tsx raises letters whose material goes with the relief and the square of the letter height", async () => {
+  // The letters' outline has no simple area, but it is the same shape at any size: the material
+  // above the plate is its area, which goes with the square of the capital height, times the relief.
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/nameplate.tsx")) as Module;
+  const out = join(dir, "nameplate.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => b.name)).toEqual(["plate"]);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  expect(rel(r.reopened!.bodies[0]!.volume, r.bodies[0]!.volume)).toBeLessThan(1e-9);
+  const plate = (width: number) => width * 24 * 3 - 4 * round(4) * 3;
+  const base = r.bodies[0]!.volume - plate(80);
+  // the area of a 8 mm capital-height text of ten letters is well above zero and below the plate
+  expect(base).toBeGreaterThan(0);
+  expect(base).toBeLessThan(80 * 24);
+  for (const [change, factor] of [
+    [{ relief: "2.5" }, 2.5],
+    [{ letter: "12", width: "120" }, (12 / 8) ** 2],
+    [{ letter: "6", relief: "2" }, (6 / 8) ** 2 * 2],
+  ] as const) {
+    const again = reopen(cli, out, change);
+    expect(again.errors).toEqual([]);
+    const letters = again.bodies[0]!.volume - plate(Number("width" in change ? change.width : 80));
+    expect({ change, rel: rel(letters, base * factor) < 1e-4 }).toEqual({ change, rel: true });
+  }
+}, 120_000);
