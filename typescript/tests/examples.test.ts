@@ -185,6 +185,14 @@ const cases: Case[] = [
     },
     changes: [{ field: 56 }, { cell: 4 }, { boss: 20 }, { web: 3, t: 5 }],
   },
+  {
+    // Two cuts through the centre leave a quarter of the disc.
+    file: "quarter-coaster.tsx",
+    body: "quarter",
+    faces: 5,
+    volume: ({ diameter = 100, t = 4 }) => (PI * (diameter / 2) ** 2 * t) / 4,
+    changes: [{ diameter: 150 }, { t: 6 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));

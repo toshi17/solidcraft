@@ -176,7 +176,12 @@ export class Compiler {
     const body = await this.union(n.children, ctx, n);
     const origin = this.place(n, ctx).off;
     const name = this.featureName(n, "Split");
-    const r = (await this.run("solid.split_body", { body, plane: { origin: this.pt(origin, "split plane"), normal }, name }, n)) as { created_bodies?: string[] };
+    // the new piece gets a name of its own: SolidCraft's default ("<body> (1)") comes back when the
+    // same body is split again after that piece is removed, and a later rename of the second piece
+    // would then rename the first one's references too, so the design would not reopen
+    const r = (await this.run("solid.split_body", { body, plane: { origin: this.pt(origin, "split plane"), normal }, body_name: this.newBody(), name }, n)) as {
+      created_bodies?: string[];
+    };
     // SolidCraft keeps the body for the piece the normal points to, and makes the other
     const below = r.created_bodies ?? [];
     if (below.length !== 1) throw new CompileError(`<split>${where(n.source)}: the plane must cut the solid in two, not ${below.length + 1} pieces`);
