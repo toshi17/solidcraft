@@ -73,6 +73,16 @@ export interface ExtrudeProps extends Placement, Children {
   /** Sketch plane: XY (default), XZ (sketch y is +Z) or YZ. */
   plane?: "XY" | "XZ" | "YZ";
 }
+/**
+ * A round tube swept along the `<line>`s and `<arc>`s inside it, in order, end to end (an open
+ * chain, or a closed one), drawn on `plane` as in `<extrude>`. Solid unless `wall` is given.
+ */
+export interface PipeProps extends Placement, Children, Round {
+  /** Wall thickness of a hollow tube: above 0 and less than the radius. */
+  wall?: number;
+  /** Sketch plane of the path: XY (default), XZ (sketch y is +Z) or YZ. */
+  plane?: "XY" | "XZ" | "YZ";
+}
 /** Revolves 2D shapes about Z: sketch x is the radius, sketch y the height. */
 export interface RevolveProps extends Placement, Children {
   angle?: number;
@@ -201,6 +211,7 @@ export interface IntrinsicElements {
   extrude: ExtrudeProps;
   revolve: RevolveProps;
   loft: LoftProps;
+  pipe: PipeProps;
   section: SectionProps;
   rect: RectProps;
   roundedRect: RoundedRectProps;

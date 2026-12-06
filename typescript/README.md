@@ -53,6 +53,7 @@ files as they are.
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
 | `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
 | `<line from to>`, `<arc from to center>`, `<arc from to through>` | `sketch.line`, `sketch.arc.center_point`, `sketch.arc.three_point` |
+| `<pipe d wall plane>` with `<line>`s and `<arc>`s | `solid.pipe` along those curves, in order: a round tube, hollow with `wall` |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
@@ -84,6 +85,16 @@ parameter moves it.
 
 An arc about a centre whose `from` and `to` are at different distances from it is an error naming
 its line.
+
+Inside `<pipe>`, the lines and arcs, in order and end to end, are the line a round tube follows:
+
+```tsx
+<pipe plane="XZ" d={10} wall={1.5}>
+  <line from={[0, 0]} to={[reach, 0]} />
+  <arc center={[reach, bend]} from={[reach, 0]} to={[reach + bend, bend]} />
+  <line from={[reach + bend, bend]} to={[reach + bend, bend + rise]} />
+</pipe>
+```
 
 ## Selectors
 

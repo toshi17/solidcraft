@@ -97,10 +97,12 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(undefined, box).length).toBe(12);
 });
 
-/** A session that records the commands it is sent. */
+/** A session that records the commands it is sent, and names each curve a line or an arc makes. */
 function recorder() {
   const log: { command: string; params: any }[] = [];
-  const s = { run: async (command: string, params: any) => (log.push({ command, params }), {}) };
+  let k = 0;
+  const curve = (command: string) => command === "sketch.line" || command.startsWith("sketch.arc.");
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), curve(command) ? { created: { curves: [`c${++k}`] } } : {}) };
   return { log, compiler: new Compiler(s as never, {}) };
 }
 const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
@@ -138,4 +140,32 @@ test("an arc whose ends are not at the same distance from its center, or a clock
     </extrude>,
   );
   await expect(compiler.solid(both!, origin)).rejects.toThrow("clockwise only applies with center");
+});
+
+test("a line or an arc that SolidCraft reports no curve for is an error", async () => {
+  const s = { run: async () => ({}) };
+  const [node] = render(
+    <pipe d={4}>
+      <line from={[0, 0]} to={[10, 0]} />
+    </pipe>,
+  );
+  await expect(new Compiler(s as never, {}).solid(node!, origin)).rejects.toThrow("reported no curve");
+});
+
+test("a pipe follows its lines and arcs in order, and takes nothing else", async () => {
+  const { log, compiler } = recorder();
+  const [pipe] = render(
+    <pipe d={4} wall={1}>
+      <line from={[0, 0]} to={[10, 0]} />
+      <arc center={[10, 5]} from={[10, 0]} to={[15, 5]} />
+    </pipe>,
+  );
+  await compiler.solid(pipe!, origin);
+  expect(log.find((c) => c.command === "solid.pipe")!.params).toMatchObject({ path: ["c1", "c2"], diameter: 4, wall: 1 });
+  const [bad] = render(
+    <pipe d={4}>
+      <circle r={5} />
+    </pipe>,
+  );
+  await expect(compiler.solid(bad!, origin)).rejects.toThrow("takes the <line>s and <arc>s");
 });
