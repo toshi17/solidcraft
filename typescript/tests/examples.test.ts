@@ -84,6 +84,15 @@ const cases: Case[] = [
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
   {
+    // Twice the half: its plate and boss, less the bore through both.
+    file: "boss-plate.tsx",
+    body: "plate",
+    faces: 12,
+    volume: ({ width = 80, depth = 30, thickness: t = 4, boss = 10, rise = 8, bore = 4 }) =>
+      2 * ((width / 2) * depth * t + PI * (boss / 2) ** 2 * rise - PI * (bore / 2) ** 2 * (t + rise)),
+    changes: [{ width: 120 }, { boss: 14 }, { rise: 15 }, { thickness: 6 }],
+  },
+  {
     // The box less the hollow: open at the top and the front, it runs to those faces.
     file: "shelf-bin.tsx",
     body: "bin",

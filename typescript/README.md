@@ -60,6 +60,7 @@ files as they are.
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<shell thickness open side>` | `solid.shell` on the body inside it, opening the faces the `open` selector picks (none: a sealed hollow) |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
+| `<mirror plane>` | `solid.mirror` of the body inside it across a plane through the mirror's position (`combine`: the copy is joined to it) |
 | `<thread size modeled length>` | `solid.thread` on the cylindrical face at its position: cosmetic, or with `modeled` the thread's groove cut into the body |
 | `<linearPattern>`, `<polarPattern>` | `solid.pattern.rectangular` (a pattern of a pattern is one feature with two directions) and `solid.pattern.circular` of the features inside |
 | `<translate>`, `x`/`y`/`z`/`at` | positions and sketch planes (expressions, so they follow parameters) |

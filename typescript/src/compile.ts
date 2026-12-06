@@ -6,8 +6,8 @@
 // under solid.extrude/revolve/loft, a pipe is solid.pipe along sketch lines and arcs, a shell is
 // solid.shell with its open faces picked, booleans are the cutting or joining operation of the
 // tool feature itself (or solid.combine between built bodies), holes are solid.hole, threads are
-// solid.thread, patterns are
-// solid.pattern.*. Numbers that follow a parameter are written as expressions naming it. An
+// solid.thread, patterns are solid.pattern.*, a mirror is solid.mirror joined to its body.
+// Numbers that follow a parameter are written as expressions naming it. An
 // element with no equivalent is an error that names its line; nothing is dropped.
 import { type Node, where } from "./element.ts";
 import { Lin, type Kind, type ParamSchema, paramKind } from "./params.ts";
@@ -201,6 +201,8 @@ export class Compiler {
       case "fillet":
       case "chamfer":
         return this.edgeFeature(n, ctx);
+      case "mirror":
+        return this.mirror(n, ctx);
       case "shell":
         return this.shell(n, ctx);
       default:
@@ -493,6 +495,16 @@ export class Compiler {
     } else {
       await this.run("solid.chamfer", { body, edges: picks, distance: this.ex(n.props.distance ?? n.props.d, "length", "chamfer.distance"), tangent_chain: false, name }, n);
     }
+    return body;
+  }
+
+  private async mirror(n: Node, ctx: Ctx): Promise<string> {
+    // the children are built where they are; the plane goes through the mirror's own position
+    const body = await this.union(n.children, ctx, n);
+    const normal = { YZ: [1, 0, 0], XZ: [0, 1, 0], XY: [0, 0, 1] }[n.props.plane as string];
+    if (!normal) throw new CompileError(`<mirror>${where(n.source)}: plane is XY, XZ or YZ`);
+    const origin = this.place(n, ctx).off;
+    await this.run("solid.mirror", { bodies: [body], plane: { origin: this.pt(origin, "mirror plane"), normal }, combine: true, name: this.featureName(n, "Mirror") }, n);
     return body;
   }
 

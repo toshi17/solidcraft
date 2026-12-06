@@ -186,6 +186,13 @@ export interface HoleProps extends Placement {
   direction?: Vec3;
 }
 /**
+ * The body inside it and its mirror image across `plane`, joined: a plane through the position
+ * (x, y, z), square to X (YZ), Y (XZ) or Z (XY). Draw one half and mirror it for a symmetric part.
+ */
+export interface MirrorProps extends Placement, Children {
+  plane: "XY" | "XZ" | "YZ";
+}
+/**
  * A screw thread on the cylindrical face of the body at its position (x, y, z on the face), from
  * the face's free end, or the end nearest `from`. Cosmetic unless `modeled`.
  */
@@ -268,6 +275,7 @@ export interface IntrinsicElements {
   chamfer: ChamferProps;
   shell: ShellProps;
   hole: HoleProps;
+  mirror: MirrorProps;
   thread: ThreadProps;
   polarPattern: PolarPatternProps;
   linearPattern: LinearPatternProps;

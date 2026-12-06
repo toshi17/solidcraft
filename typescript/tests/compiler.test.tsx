@@ -97,6 +97,28 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(undefined, box).length).toBe(12);
 });
 
+test("a mirror joins its body's copy across a plane through its own position", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, { w: { type: "number", default: 20, unit: "mm" } });
+  compiler.paramValues = { w: 20 };
+  const [node] = render(
+    <mirror plane="XZ" y={new Lin(10, { w: 0.5 }) as never}>
+      <box size={[4, 4, 4]} />
+    </mirror>,
+  );
+  await compiler.solid(node!, { off: [Lin.of(0), Lin.of(0), Lin.of(1)] });
+  const box = log.find((c) => c.command === "solid.box")!.params;
+  expect(box.center).toEqual([2, 2, 3]); // the half is not moved by the mirror's position
+  const m = log.find((c) => c.command === "solid.mirror")!.params;
+  expect(m).toMatchObject({ bodies: [box.body_name], plane: { origin: [0, "w / 2", 1], normal: [0, 1, 0] }, combine: true });
+  const [bad] = render(
+    <mirror plane={"AB" as never}>
+      <box size={1} />
+    </mirror>,
+  );
+  await expect(compiler.solid(bad!, { off: [Lin.of(0), Lin.of(0), Lin.of(0)] })).rejects.toThrow("plane is XY, XZ or YZ");
+});
+
 /** The faces of a 10 x 10 x 4 box from the origin, with a bore of radius 2 along Z through it. */
 function boxFaces(): ModelFace[] {
   const plane = (index: number, n: [number, number, number], c: [number, number, number]): ModelFace => ({ index, name: null, surface_type: "plane", point: c, centroid: c, plane_normal: n, area: 1 });
