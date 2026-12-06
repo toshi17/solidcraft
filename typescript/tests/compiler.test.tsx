@@ -466,3 +466,20 @@ test("a slot whose ends follow a parameter is drawn as two lines and two arcs", 
   );
   await expect(compiler.solid(round!, origin)).rejects.toThrow("the length must be above the width");
 });
+
+test("a coil sends the two of turns, pitch and height it is given", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <part name="p">
+      <coil x={5} d={20} wire={2} turns={4} h={30} section="square" clockwise />
+    </part>,
+  );
+  await compiler.solid(node!.children[0]!, origin);
+  const coil = log.find((c) => c.command === "solid.coil")!.params;
+  expect(coil).toMatchObject({ base: [5, 0, 0], diameter: 20, section_size: 2, revolutions: 4, height: 30, section: "square", clockwise: true });
+  expect(coil.pitch).toBeUndefined();
+  const [three] = render(<coil d={20} wire={2} turns={4} pitch={5} h={20} />);
+  await expect(compiler.solid(three!, origin)).rejects.toThrow("give two of turns, pitch and h");
+});

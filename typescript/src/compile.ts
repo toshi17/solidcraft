@@ -35,7 +35,7 @@ export interface CompileReport {
   parts: { name: string; body: string; material?: string }[];
 }
 
-const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "extrude", "revolve", "loft", "pipe"]);
+const SOLIDS = new Set(["box", "cylinder", "sphere", "cone", "torus", "coil", "extrude", "revolve", "loft", "pipe"]);
 const SHAPES2D = new Set(["rect", "roundedRect", "circle", "ellipse", "polygon", "slot", "text", "spline", "line", "arc"]);
 
 export class Compiler {
@@ -321,6 +321,21 @@ export class Compiler {
       case "torus": {
         const name = this.featureName(n, "Torus");
         await this.run("solid.torus", { major: L(p.R ?? p.major, "R"), minor: L(p.r ?? p.minor, "r"), center: this.pt(o, "torus.center"), name, ...common }, n);
+        return name;
+      }
+      case "coil": {
+        const given = (["turns", "pitch", "h"] as const).filter((k) => p[k] !== undefined);
+        if (given.length !== 2) throw new CompileError(`<coil>${where(n.source)}: give two of turns, pitch and h`);
+        if (p.section !== undefined && !["circle", "square", "triangle"].includes(p.section as string))
+          throw new CompileError(`<coil>${where(n.source)}: section is circle, square or triangle`);
+        const name = this.featureName(n, "Coil");
+        const params: Record<string, unknown> = { base: this.pt(o, "coil.base"), diameter: L(p.d, "d"), section_size: L(p.wire, "wire") };
+        if (p.turns !== undefined) params.revolutions = this.ex(p.turns, "count", `<coil>${where(n.source)} turns`);
+        if (p.pitch !== undefined) params.pitch = L(p.pitch, "pitch");
+        if (p.h !== undefined) params.height = L(p.h, "h");
+        if (p.section !== undefined) params.section = p.section;
+        if (p.clockwise !== undefined) params.clockwise = p.clockwise;
+        await this.run("solid.coil", { ...params, name, ...common }, n);
         return name;
       }
       case "extrude": {
