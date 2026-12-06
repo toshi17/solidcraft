@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,42 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a split keeps one side of its children and removes the other", async () => {
+  const log: { command: string; params: any }[] = [];
+  // like SolidCraft: the split body stays the piece the normal points to, the other is made
+  const session = {
+    run: async (command: string, params: any) => (log.push({ command, params }), command === "solid.split_body" ? { created_bodies: [`${params.body} (1)`] } : {}),
+  };
+  const compiler = new Compiler(session as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [below, above] = render(
+    <>
+      <split plane="XY" z={4} keep="below">
+        <box w={10} d={10} h={10} />
+      </split>
+      <split plane="YZ" x={2} keep="above">
+        <box w={10} d={10} h={10} />
+      </split>
+    </>,
+  );
+  expect(await compiler.solid(below!, origin)).toBe("__tmp1 (1)");
+  expect(await compiler.solid(above!, origin)).toBe("__tmp2");
+  const steps = log.filter((c) => c.command.startsWith("solid.split") || c.command === "solid.remove").map((c) => [c.command, c.params.plane ?? c.params.bodies]);
+  expect(steps).toEqual([
+    ["solid.split_body", { origin: [0, 0, 4], normal: [0, 0, 1] }],
+    ["solid.remove", ["__tmp1"]],
+    ["solid.split_body", { origin: [2, 0, 0], normal: [1, 0, 0] }],
+    ["solid.remove", ["__tmp2 (1)"]],
+  ]);
+  const [noKeep] = render(
+    // @ts-expect-error keep is required
+    <split plane="XY">
+      <box w={10} d={10} h={10} />
+    </split>,
+  );
+  await expect(compiler.solid(noKeep!, origin)).rejects.toThrow('keep is "below" or "above"');
+  const missed = new Compiler({ run: async (command: string) => (command === "solid.split_body" ? { created_bodies: [] } : {}) } as never, {});
+  await expect(missed.solid(below!, origin)).rejects.toThrow("the plane must cut the solid in two, not 1 pieces");
 });

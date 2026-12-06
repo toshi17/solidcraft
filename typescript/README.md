@@ -52,6 +52,7 @@ files as they are.
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
 | `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<split plane keep>` | `solid.split_body` across a plane through its position, then `solid.remove` of the side not kept: `keep="below"` or `"above"`, one body like any other solid |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |

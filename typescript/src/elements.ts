@@ -64,6 +64,14 @@ export interface TorusProps extends Placement {
   R: number;
   r: number;
 }
+/**
+ * Its children cut across a plane through its position, keeping one side: `keep="below"` is the
+ * piece on the plane axis's negative side (below an XY plane), `"above"` the other.
+ */
+export interface SplitProps extends Placement, Children {
+  plane: "XY" | "XZ" | "YZ";
+  keep: "below" | "above";
+}
 export interface ExtrudeProps extends Placement, Children {
   h?: number;
   height?: number;
@@ -179,6 +187,7 @@ export interface IntrinsicElements {
   cone: ConeProps;
   sphere: SphereProps;
   torus: TorusProps;
+  split: SplitProps;
   extrude: ExtrudeProps;
   revolve: RevolveProps;
   loft: LoftProps;
