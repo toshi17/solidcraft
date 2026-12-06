@@ -178,6 +178,31 @@ for (const c of cases) {
   });
 }
 
+test("pebble.tsx draws a spline whose outline scales with its size", async () => {
+  // The outline's points are fractions of the size, so its area is a constant times size², and the
+  // body is that area less the hole's, times the thickness.
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/pebble.tsx")) as Module;
+  const out = join(dir, "pebble.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => b.name)).toEqual(["pebble"]);
+  expect(r.bodies[0]!.faces).toBe(4);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  expect(rel(r.reopened!.bodies[0]!.volume, r.bodies[0]!.volume)).toBeLessThan(1e-9);
+  const shape = (volume: number, size: number, t: number) => (volume / t + PI * 2.5 * 2.5) / (size * size);
+  const k = shape(r.bodies[0]!.volume, 80, 4);
+  // the points make a convex pentagon of area 0.435 size²; the curve bulges past its sides but
+  // stays within the 0.95 × 0.67 box around the points
+  expect(k).toBeGreaterThan(0.435);
+  expect(k).toBeLessThan(0.95 * 0.67);
+  for (const [size, t] of [[120, 4], [60, 7]] as const) {
+    const again = reopen(cli, out, { size: String(size), thickness: String(t) });
+    expect(again.errors).toEqual([]);
+    expect({ size, t, rel: rel(shape(again.bodies[0]!.volume, size, t), k) < 1e-4 }).toEqual({ size, t, rel: true });
+  }
+}, 120_000);
+
 test("nameplate.tsx raises letters whose material goes with the relief and the square of the letter height", async () => {
   // The letters' outline has no simple area, but it is the same shape at any size: the material
   // above the plate is its area, which goes with the square of the capital height, times the relief.

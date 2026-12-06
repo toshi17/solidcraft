@@ -413,3 +413,25 @@ test("a text sends its words and only the style it sets", async () => {
     ),
   ).toThrow("holds only words, not elements");
 });
+
+test("a spline is drawn through its points from the position, closed only when asked", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <extrude h={1}>
+      <spline x={10} closed points={[[0, 0], [5, 5], [0, 10]]} />
+      <spline points={[[0, 0], [5, 5]]} />
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b] = log.filter((c) => c.command === "sketch.spline.fit_point").map((c) => c.params);
+  expect(a).toEqual({ points: [[10, 0], [15, 5], [10, 10]], periodic: true });
+  expect(b).toEqual({ points: [[0, 0], [5, 5]] });
+  const [short] = render(
+    <extrude h={1}>
+      <spline closed points={[[0, 0], [5, 5]]} />
+    </extrude>,
+  );
+  await expect(compiler.solid(short!, origin)).rejects.toThrow("needs 3 or more points when closed");
+});

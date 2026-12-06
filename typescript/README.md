@@ -51,7 +51,8 @@ files as they are.
 | `defineParams` (number, int) | user parameters (`parameters.add`); every number in the tree that moves in proportion with one is written as an expression naming it (`size / 2 - 3`) |
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
-| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<text>`, `<ellipse>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<spline>`, `<text>`, `<ellipse>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<spline points closed>` | `sketch.spline.fit_point` through the points, from the position; `closed` makes it periodic, a profile on its own |
 | `<text height align angle font>WORDS</text>` | `sketch.text`, its baseline starting at the position; its words are fixed, its sizes and angle follow parameters |
 | `<ellipse rx ry>` | `sketch.ellipse` about the position, its major axis along the longer radius |
 | `<cylinder axis>`, `<cone axis>` (`"x"`, `"y"`, `"z"` or `[x, y, z]`, default z) | the primitive's own `axis`: it runs from its base along it, or is centred on its position with `center` |

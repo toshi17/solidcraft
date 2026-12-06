@@ -130,6 +130,13 @@ export interface PolygonProps extends Placement2D {
   points: Vec2[];
   z?: number;
 }
+/** A smooth curve through its points, from the position. */
+export interface SplineProps extends Placement2D {
+  points: Vec2[];
+  /** Close it smoothly back to the first point, a profile on its own. Default false: open, ending at the last point. */
+  closed?: boolean;
+  z?: number;
+}
 /** Words as outlines: `<text height={6}>LABEL</text>`, the baseline starting at the position. */
 export interface TextProps extends Placement2D {
   /** The words; a line break (`\n` in a string) starts a new line. */
@@ -296,6 +303,7 @@ export interface IntrinsicElements {
   ellipse: EllipseProps;
   polygon: PolygonProps;
   slot: SlotProps;
+  spline: SplineProps;
   text: TextProps;
   line: LineProps;
   arc: ArcProps;
