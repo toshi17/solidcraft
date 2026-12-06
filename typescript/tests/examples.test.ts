@@ -27,6 +27,16 @@ interface Case {
 
 const cases: Case[] = [
   {
+    // The wire's section lies in a plane through the axis and moves by a screw motion, whose
+    // rise sweeps no volume: the wire is its section times the path of the section's centre
+    // around the axis, pi d per turn.
+    file: "spring.tsx",
+    body: "spring",
+    faces: 3,
+    volume: ({ diameter = 20, wire = 2.5, turns = 6 }) => PI * (wire / 2) ** 2 * PI * diameter * turns,
+    changes: [{ diameter: 30 }, { wire: 3.5 }, { pitch: 10 }, { turns: 9 }],
+  },
+  {
     file: "nema17-mount.tsx",
     body: "mount",
     faces: 23,

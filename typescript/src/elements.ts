@@ -64,6 +64,22 @@ export interface TorusProps extends Placement {
   R: number;
   r: number;
 }
+/** A wire wound up a helix about Z from the placement: give two of turns, pitch and h. */
+export interface CoilProps extends Placement {
+  /** The helix's diameter, through the wire's centre. */
+  d: number;
+  /** The wire's diameter, or its side when the section is square or a triangle. */
+  wire: number;
+  turns?: number;
+  /** The rise per turn. */
+  pitch?: number;
+  /** The helix's height, along its centre line. */
+  h?: number;
+  /** The wire's section. Default "circle". */
+  section?: "circle" | "square" | "triangle";
+  /** Wind clockwise seen from above. Default false: counter-clockwise, a right-hand coil. */
+  clockwise?: boolean;
+}
 export interface ExtrudeProps extends Placement, Children {
   h?: number;
   height?: number;
@@ -179,6 +195,7 @@ export interface IntrinsicElements {
   cone: ConeProps;
   sphere: SphereProps;
   torus: TorusProps;
+  coil: CoilProps;
   extrude: ExtrudeProps;
   revolve: RevolveProps;
   loft: LoftProps;

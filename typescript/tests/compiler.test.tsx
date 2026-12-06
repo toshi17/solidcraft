@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,21 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("a coil sends the two of turns, pitch and height it is given", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <part name="p">
+      <coil x={5} d={20} wire={2} turns={4} h={30} section="square" clockwise />
+    </part>,
+  );
+  await compiler.solid(node!.children[0]!, origin);
+  const coil = log.find((c) => c.command === "solid.coil")!.params;
+  expect(coil).toMatchObject({ base: [5, 0, 0], diameter: 20, section_size: 2, revolutions: 4, height: 30, section: "square", clockwise: true });
+  expect(coil.pitch).toBeUndefined();
+  const [three] = render(<coil d={20} wire={2} turns={4} pitch={5} h={20} />);
+  await expect(compiler.solid(three!, origin)).rejects.toThrow("give two of turns, pitch and h");
 });
