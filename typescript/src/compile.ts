@@ -298,7 +298,15 @@ export class Compiler {
         const sketch = await this.sketch(n, n.children, ctx, (p.plane as string) ?? "XY", Lin.of(0));
         const name = this.featureName(n, "Extrude");
         const dist = p.h ?? p.height ?? p.distance;
-        const params: Record<string, unknown> = { sketch, distance: L(dist, "height"), name, ...common };
+        const params: Record<string, unknown> = { sketch, name, ...common };
+        if (p.symmetric === true && p.reverse === true) throw new CompileError(`<extrude>${where(n.source)}: symmetric already goes both ways; leave out reverse`);
+        if (p.symmetric === true) params.direction = "symmetric";
+        if (p.reverse === true) params.direction = "negative";
+        if (p.throughAll === true) {
+          if (op !== "cut") throw new CompileError(`<extrude>${where(n.source)}: throughAll cuts, so it goes after the body in <difference>`);
+          if (dist !== undefined) throw new CompileError(`<extrude>${where(n.source)}: throughAll has no h; give one or the other`);
+          params.through_all = true;
+        } else params.distance = L(dist, "height");
         if (p.draft !== undefined) params.taper = this.ex(p.draft, "angle", "extrude.draft");
         if (op === "cut") params.operation = "cut";
         await this.run("solid.extrude", params, n);

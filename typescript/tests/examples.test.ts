@@ -84,6 +84,15 @@ const cases: Case[] = [
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
   {
+    // The block, less the bore through its depth, and the foot below it.
+    file: "clamp.tsx",
+    body: "clamp",
+    faces: 11,
+    volume: ({ width = 30, depth = 20, height = 25, bore = 8, foot = 4 }) =>
+      width * depth * height - PI * (bore / 2) ** 2 * depth + width * (depth / 2) * foot,
+    changes: [{ width: 50 }, { depth: 30 }, { bore: 12 }, { foot: 8 }],
+  },
+  {
     // Both ends are half circles; the tear drop is a half circle and a right triangle below it.
     file: "lever.tsx",
     body: "lever",

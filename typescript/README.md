@@ -52,6 +52,7 @@ files as they are.
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
 | `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<extrude symmetric>`, `<extrude reverse>`, `<extrude throughAll>` | `solid.extrude` with `direction: symmetric` (h is the whole thickness, half each side) or `negative`, and `through_all` for a cut |
 | `<line from to>`, `<arc from to center>`, `<arc from to through>` | `sketch.line`, `sketch.arc.center_point`, `sketch.arc.three_point` |
 | `<pipe d wall plane>` with `<line>`s and `<arc>`s | `solid.pipe` along those curves, in order: a round tube, hollow with `wall` |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |

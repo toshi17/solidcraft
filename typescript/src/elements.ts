@@ -72,6 +72,12 @@ export interface ExtrudeProps extends Placement, Children {
   draft?: number;
   /** Sketch plane: XY (default), XZ (sketch y is +Z) or YZ. */
   plane?: "XY" | "XZ" | "YZ";
+  /** Extrude to both sides of the plane: `h` is the whole thickness, half on each side. */
+  symmetric?: boolean;
+  /** Extrude against the plane's normal (XY: down, XZ: toward +Y, YZ: toward -X). */
+  reverse?: boolean;
+  /** Inside <difference>: cut through every body in the way, with no `h` (with `symmetric`, both ways). */
+  throughAll?: boolean;
 }
 /**
  * A round tube swept along the `<line>`s and `<arc>`s inside it, in order, end to end (an open
