@@ -1,6 +1,6 @@
 // The intrinsic elements' props, for the editor. Numbers are mm and degrees.
 import type { Child } from "./element.ts";
-import type { Sel } from "./select.ts";
+import type { FaceSel, Sel } from "./select.ts";
 
 type Vec2 = [number, number];
 type Vec3 = [number, number, number];
@@ -154,6 +154,17 @@ export interface FilletProps extends Placement, Children {
   /** Which edges of the body: `edges.vertical()`, `edges.top()`, ... (default all). */
   edges?: Sel;
 }
+/**
+ * Hollows the body inside it, leaving walls `thickness` thick. The faces `open` picks are taken
+ * away (`faces.top()` for a box open at the top); with none, the hollow is sealed inside.
+ */
+export interface ShellProps extends Placement, Children {
+  thickness?: number;
+  t?: number;
+  open?: FaceSel;
+  /** Which way the walls grow from the body's faces. Default: inside, so the outside stays. */
+  side?: "inside" | "outside" | "both";
+}
 export interface ChamferProps extends Placement, Children {
   distance?: number;
   d?: number;
@@ -255,6 +266,7 @@ export interface IntrinsicElements {
   arc: ArcProps;
   fillet: FilletProps;
   chamfer: ChamferProps;
+  shell: ShellProps;
   hole: HoleProps;
   thread: ThreadProps;
   polarPattern: PolarPatternProps;

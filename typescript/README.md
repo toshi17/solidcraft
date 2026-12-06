@@ -58,6 +58,7 @@ files as they are.
 | `<pipe d wall plane>` with `<line>`s and `<arc>`s | `solid.pipe` along those curves, in order: a round tube, hollow with `wall` |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
+| `<shell thickness open side>` | `solid.shell` on the body inside it, opening the faces the `open` selector picks (none: a sealed hollow) |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
 | `<thread size modeled length>` | `solid.thread` on the cylindrical face at its position: cosmetic, or with `modeled` the thread's groove cut into the body |
 | `<linearPattern>`, `<polarPattern>` | `solid.pattern.rectangular` (a pattern of a pattern is one feature with two directions) and `solid.pattern.circular` of the features inside |
@@ -130,6 +131,18 @@ Each is resolved against the body SolidCraft built at that step (`model.edges`),
 edges are passed as their midpoints, the pick SolidCraft's own tools record. SolidCraft then keeps
 the fillet on those edges when the design rebuilds or a parameter changes. `edges.index` follows
 SolidCraft's edge order, which changes when the body is built differently.
+
+Faces are picked the same way, with `faces`: `faces.top()`, `faces.bottom()`, `faces.max("y")`,
+`faces.min("x")` (the flat faces at the body's highest or lowest coordinate, facing out),
+`faces.facing("+x")`, `faces.planar()`, `faces.cylinders()`, `faces.within(min, max)` (by
+centroid), `faces.index(...)`, and `.and()`, `.or()`, `.not()`. Each chosen face is passed as a
+point on it (`model.faces`). `<shell>` takes one as the faces it opens:
+
+```tsx
+<shell thickness={wall} open={faces.top().or(faces.max("y"))}>
+  <box size={[width, depth, height]} />
+</shell>
+```
 
 ## Commands directly
 

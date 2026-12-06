@@ -1,8 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// reading edges for selectors, and the commands each element becomes (sent to a session that
-// only records them).
+// reading edges and faces for selectors, and the commands each element becomes (sent to a
+// session that only records them).
 import { expect, test } from "bun:test";
-import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, faces, Lin, link, render, resolveEdges, resolveFaces, type ModelEdge, type ModelFace } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -95,6 +95,60 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+/** The faces of a 10 x 10 x 4 box from the origin, with a bore of radius 2 along Z through it. */
+function boxFaces(): ModelFace[] {
+  const plane = (index: number, n: [number, number, number], c: [number, number, number]): ModelFace => ({ index, name: null, surface_type: "plane", point: c, centroid: c, plane_normal: n, area: 1 });
+  return [
+    plane(0, [0, 0, 1], [5, 5, 4]),
+    plane(1, [0, 0, -1], [5, 5, 0]),
+    plane(2, [1, 0, 0], [10, 5, 2]),
+    plane(3, [-1, 0, 0], [0, 5, 2]),
+    plane(4, [0, 1, 0], [5, 10, 2]),
+    plane(5, [0, -1, 0], [5, 0, 2]),
+    { index: 6, name: null, surface_type: "cylinder", point: [7, 5, 2], centroid: [5, 5, 2], plane_normal: null, area: 1 },
+  ];
+}
+
+test("face selectors pick a box's faces as the names say", () => {
+  const f = boxFaces();
+  const ids = (s: Parameters<typeof resolveFaces>[0]) => resolveFaces(s, f).map((x) => x.index);
+  expect(ids(faces.top())).toEqual([0]);
+  expect(ids(faces.bottom())).toEqual([1]);
+  expect(ids(faces.max("y").or(faces.min("x")))).toEqual([3, 4]);
+  expect(ids(faces.facing("-y"))).toEqual([5]);
+  expect(ids(faces.cylinders())).toEqual([6]);
+  expect(ids(faces.planar().not())).toEqual([6]);
+  expect(ids(faces.within([-1, -1, 1], [11, 11, 3]))).toEqual([2, 3, 4, 5, 6]);
+  expect(ids(undefined)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+});
+
+test("a shell opens the faces its selector picks, as points on them", async () => {
+  const log: { command: string; params: any }[] = [];
+  const s = { run: async (command: string, params: any) => (log.push({ command, params }), command === "model.faces" ? { faces: boxFaces() } : {}) };
+  const compiler = new Compiler(s as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [open] = render(
+    <shell t={1.5} open={faces.top()} side="outside">
+      <box size={[10, 10, 4]} />
+    </shell>,
+  );
+  await compiler.solid(open!, origin);
+  expect(log.find((c) => c.command === "solid.shell")!.params).toMatchObject({ faces: [[5, 5, 4]], thickness: 1.5, direction: "outside" });
+  const [sealed] = render(
+    <shell t={1}>
+      <box size={[10, 10, 4]} />
+    </shell>,
+  );
+  await compiler.solid(sealed!, origin);
+  expect(log.filter((c) => c.command === "solid.shell")[1]!.params.faces).toEqual([]);
+  const [none] = render(
+    <shell t={1} open={faces.facing("+x").and(faces.facing("-x"))}>
+      <box size={[10, 10, 4]} />
+    </shell>,
+  );
+  await expect(compiler.solid(none!, origin)).rejects.toThrow("picks no face");
 });
 
 test("a cylinder or cone along an axis starts at its base, or half its height back when centred", async () => {
