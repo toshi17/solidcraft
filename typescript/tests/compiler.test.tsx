@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,55 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("an extrude goes both ways, the other way, or through everything as its props say", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const extrudes = () => log.filter((c) => c.command === "solid.extrude").map((c) => c.params);
+  const [node] = render(
+    <difference>
+      <extrude h={10} symmetric>
+        <rect w={20} h={20} />
+      </extrude>
+      <extrude h={2} reverse>
+        <circle r={1} />
+      </extrude>
+      <extrude symmetric throughAll>
+        <circle r={3} />
+      </extrude>
+    </difference>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b, c] = extrudes();
+  expect(a).toMatchObject({ direction: "symmetric", distance: 10, operation: "new" });
+  expect(b).toMatchObject({ direction: "negative", distance: 2, operation: "cut" });
+  expect(c).toMatchObject({ direction: "symmetric", through_all: true, operation: "cut" });
+  expect(c.distance).toBeUndefined();
+  const refused = async (el: Parameters<typeof render>[0], msg: string) => {
+    const [n] = render(el);
+    await expect(compiler.solid(n!, origin)).rejects.toThrow(msg);
+  };
+  await refused(
+    <extrude throughAll>
+      <circle r={3} />
+    </extrude>,
+    "goes after the body in <difference>",
+  );
+  await refused(
+    <extrude h={2} symmetric reverse>
+      <circle r={3} />
+    </extrude>,
+    "leave out reverse",
+  );
+  await refused(
+    <difference>
+      <box size={4} />
+      <extrude h={2} throughAll>
+        <circle r={1} />
+      </extrude>
+    </difference>,
+    "throughAll has no h",
+  );
 });
