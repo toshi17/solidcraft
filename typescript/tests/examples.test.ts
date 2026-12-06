@@ -79,6 +79,14 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
+  {
+    // The box less the hollow: open at the top and the front, it runs to those faces.
+    file: "shelf-bin.tsx",
+    body: "bin",
+    faces: 10,
+    volume: ({ width = 80, depth = 60, height = 40, wall = 2 }) => width * depth * height - (width - 2 * wall) * (depth - wall) * (height - wall),
+    changes: [{ width: 120 }, { depth: 40 }, { height: 60 }, { wall: 3 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));

@@ -3,13 +3,13 @@
 //
 // Each element becomes the SolidCraft feature that does the same thing, so the design keeps a
 // real history: primitives are solid.box/cylinder/sphere/cone/torus, 2D shapes are sketch curves
-// under solid.extrude/revolve/loft, booleans are the cutting or joining operation of the tool
+// under solid.extrude/revolve/loft, a shell is solid.shell with its open faces picked, booleans are the cutting or joining operation of the tool
 // feature itself (or solid.combine between built bodies), holes are solid.hole, patterns are
 // solid.pattern.*. Numbers that follow a parameter are written as expressions naming it. An
 // element with no equivalent is an error that names its line; nothing is dropped.
 import { type Node, where } from "./element.ts";
 import { Lin, type Kind, type ParamSchema, paramKind } from "./params.ts";
-import { resolveEdges, Sel, type ModelEdge } from "./select.ts";
+import { FaceSel, resolveEdges, resolveFaces, Sel, type ModelEdge, type ModelFace } from "./select.ts";
 import type { Session } from "./session.ts";
 
 type V3 = [Lin, Lin, Lin];
@@ -178,6 +178,8 @@ export class Compiler {
       case "fillet":
       case "chamfer":
         return this.edgeFeature(n, ctx);
+      case "shell":
+        return this.shell(n, ctx);
       default:
         if (SOLIDS.has(n.tag)) {
           const body = this.newBody();
@@ -413,6 +415,26 @@ export class Compiler {
     } else {
       await this.run("solid.chamfer", { body, edges: picks, distance: this.ex(n.props.distance ?? n.props.d, "length", "chamfer.distance"), tangent_chain: false, name }, n);
     }
+    return body;
+  }
+
+  private async shell(n: Node, ctx: Ctx): Promise<string> {
+    const c = this.place(n, ctx);
+    const body = await this.union(n.children, c, n);
+    const at = `<shell>${where(n.source)}`;
+    const sel = n.props.open as FaceSel | undefined;
+    if (sel !== undefined && !(sel instanceof FaceSel)) throw new CompileError(`${at}: open must be a face selector such as faces.top()`);
+    // an open face is passed as a point on it, as SolidCraft's own tools record a face pick
+    let picks: number[][] = [];
+    if (sel !== undefined) {
+      const list = (await this.run("model.faces", { body }, n)) as { faces: ModelFace[] };
+      const chosen = resolveFaces(sel, list.faces);
+      if (!chosen.length) throw new CompileError(`${at}: the selector picks no face of the body`);
+      picks = chosen.map((f) => f.point.map(tidy));
+    }
+    const params: Record<string, unknown> = { body, faces: picks, thickness: this.ex(n.props.thickness ?? n.props.t, "length", `${at} thickness`), name: this.featureName(n, "Shell") };
+    if (n.props.side !== undefined) params.direction = n.props.side;
+    await this.run("solid.shell", params, n);
     return body;
   }
 
