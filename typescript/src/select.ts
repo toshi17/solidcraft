@@ -192,3 +192,141 @@ function circumradius(a: Vec3, b: Vec3, c: Vec3): number {
   const cross = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
   return cross < 1e-12 ? Infinity : (ab * bc * ca) / (2 * cross);
 }
+
+// Face selectors (`faces.top()`, `faces.facing("+x")`, ...), for features that pick faces. As
+// with edges, the compiler resolves one against the body built at that step (`model.faces`) and
+// passes each chosen face as a point on it, which SolidCraft follows when the design rebuilds.
+
+/** One face as `model.faces` lists it. */
+export interface ModelFace {
+  index: number;
+  name: string | null;
+  surface_type: string;
+  /** A point on the face. */
+  point: Vec3;
+  centroid: Vec3;
+  /** The outward normal of a planar face; null for a curved one. */
+  plane_normal: Vec3 | null;
+  area: number;
+}
+
+export type Facing = "+x" | "-x" | "+y" | "-y" | "+z" | "-z";
+
+type FaceTerm =
+  | { op: "all" }
+  | { op: "none" }
+  | { op: "facing"; dir: Facing }
+  | { op: "planar" }
+  | { op: "cylinders" }
+  | { op: "max"; axis: Axis }
+  | { op: "min"; axis: Axis }
+  | { op: "within"; min: Vec3; max: Vec3 }
+  | { op: "index"; indices: number[] }
+  | { op: "and"; of: FaceTerm[] }
+  | { op: "or"; of: FaceTerm[] }
+  | { op: "not"; of: FaceTerm };
+
+export class FaceSel {
+  constructor(readonly term: FaceTerm | undefined) {}
+  private with(t: FaceTerm): FaceSel {
+    return new FaceSel(this.term ? { op: "and", of: [this.term, t] } : t);
+  }
+  /** Every face. */
+  all(): FaceSel {
+    return this.with({ op: "all" });
+  }
+  none(): FaceSel {
+    return this.with({ op: "none" });
+  }
+  /** The flat faces facing +Z at the body's highest Z. */
+  top(): FaceSel {
+    return this.with({ op: "max", axis: "z" });
+  }
+  /** The flat faces facing -Z at the body's lowest Z. */
+  bottom(): FaceSel {
+    return this.with({ op: "min", axis: "z" });
+  }
+  /** The flat faces facing along the axis at the body's highest coordinate on it. */
+  max(axis: Axis): FaceSel {
+    return this.with({ op: "max", axis });
+  }
+  /** The flat faces facing against the axis at the body's lowest coordinate on it. */
+  min(axis: Axis): FaceSel {
+    return this.with({ op: "min", axis });
+  }
+  /** Flat faces whose outward normal is this direction, wherever they are. */
+  facing(dir: Facing): FaceSel {
+    return this.with({ op: "facing", dir });
+  }
+  planar(): FaceSel {
+    return this.with({ op: "planar" });
+  }
+  /** Cylindrical faces: bores, bosses, rounds of a cylinder's side. */
+  cylinders(): FaceSel {
+    return this.with({ op: "cylinders" });
+  }
+  /** Faces whose centroid lies in the box. */
+  within(min: Vec3, max: Vec3): FaceSel {
+    return this.with({ op: "within", min, max });
+  }
+  /** Faces by their index in `model.faces`: they change when the body is built differently. */
+  index(...indices: (number | number[])[]): FaceSel {
+    return this.with({ op: "index", indices: indices.flat() });
+  }
+  and(o: FaceSel): FaceSel {
+    return new FaceSel({ op: "and", of: [this.term ?? { op: "all" }, o.term ?? { op: "all" }] });
+  }
+  or(o: FaceSel): FaceSel {
+    return new FaceSel({ op: "or", of: [this.term ?? { op: "all" }, o.term ?? { op: "all" }] });
+  }
+  not(): FaceSel {
+    return new FaceSel({ op: "not", of: this.term ?? { op: "all" } });
+  }
+  toJSON(): unknown {
+    return this.term ?? { op: "all" };
+  }
+}
+
+export const faces: FaceSel = new FaceSel(undefined);
+
+const FACING: Record<Facing, Vec3> = { "+x": [1, 0, 0], "-x": [-1, 0, 0], "+y": [0, 1, 0], "-y": [0, -1, 0], "+z": [0, 0, 1], "-z": [0, 0, -1] };
+
+/** The faces of `list` that `sel` chooses. */
+export function resolveFaces(sel: FaceSel | undefined, list: ModelFace[]): ModelFace[] {
+  const pts = list.flatMap((f) => [f.point, f.centroid]);
+  const lo: Vec3 = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]!))) as Vec3;
+  const hi: Vec3 = [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i]!))) as Vec3;
+  const size = Math.max(...hi.map((h, i) => h - lo[i]!), 1);
+  const tol = 1e-6 * size + 1e-7;
+  const along = (f: ModelFace, d: Vec3) => !!f.plane_normal && Math.abs(f.plane_normal[0] * d[0] + f.plane_normal[1] * d[1] + f.plane_normal[2] * d[2] - 1) < 1e-6;
+  const test = (t: FaceTerm, f: ModelFace): boolean => {
+    switch (t.op) {
+      case "all":
+        return true;
+      case "none":
+        return false;
+      case "facing":
+        return along(f, FACING[t.dir]);
+      case "planar":
+        return f.surface_type === "plane";
+      case "cylinders":
+        return f.surface_type === "cylinder";
+      case "max":
+        return along(f, FACING[`+${t.axis}`]) && Math.abs(f.point[AX[t.axis]]! - hi[AX[t.axis]]!) < tol;
+      case "min":
+        return along(f, FACING[`-${t.axis}`]) && Math.abs(f.point[AX[t.axis]]! - lo[AX[t.axis]]!) < tol;
+      case "within":
+        return f.centroid.every((c, i) => c >= t.min[i]! - tol && c <= t.max[i]! + tol);
+      case "index":
+        return t.indices.includes(f.index);
+      case "and":
+        return t.of.every((x) => test(x, f));
+      case "or":
+        return t.of.some((x) => test(x, f));
+      case "not":
+        return !test(t.of, f);
+    }
+  };
+  const term = sel?.term ?? { op: "all" };
+  return list.filter((f) => test(term, f));
+}

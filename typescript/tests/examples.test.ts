@@ -1,11 +1,15 @@
 // Each example builds into a SolidCraft design, saves, reopens and rebuilds to the same body,
 // with the volume worked out by hand; and the saved design's parameters still drive it
 // (`solidcraft-cli eval --param`), which only works when the history is real.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, locateCli, reopen, type Module } from "../src/index.ts";
+
+// Building an example, reopening it and rebuilding it once per parameter change takes seconds, more
+// than bun's 5 s default. bun test does not read a timeout from bunfig.toml, so it is set here.
+setDefaultTimeout(120_000);
 
 const dir = mkdtempSync(join(tmpdir(), "solidcraft-ts-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -79,6 +83,71 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
+  {
+    // An ellipse's area is pi a b: the plate, less the window and the hole.
+    file: "oval-tag.tsx",
+    body: "tag",
+    faces: 5,
+    volume: ({ length = 60, height = 36, border = 5, thickness: t = 3 }) =>
+      (PI * (length / 2) * (height / 2) - PI * (length / 6 - border) * (height / 2 - border) - PI * 1.5 * 1.5) * t,
+    changes: [{ length: 90 }, { height: 50 }, { border: 4 }, { thickness: 5 }],
+  },
+  {
+    // Twice the half: its plate and boss, less the bore through both.
+    file: "boss-plate.tsx",
+    body: "plate",
+    faces: 12,
+    volume: ({ width = 80, depth = 30, thickness: t = 4, boss = 10, rise = 8, bore = 4 }) =>
+      2 * ((width / 2) * depth * t + PI * (boss / 2) ** 2 * rise - PI * (bore / 2) ** 2 * (t + rise)),
+    changes: [{ width: 120 }, { boss: 14 }, { rise: 15 }, { thickness: 6 }],
+  },
+  {
+    // The box less the hollow: open at the top and the front, it runs to those faces.
+    file: "shelf-bin.tsx",
+    body: "bin",
+    faces: 10,
+    volume: ({ width = 80, depth = 60, height = 40, wall = 2 }) => width * depth * height - (width - 2 * wall) * (depth - wall) * (height - wall),
+    changes: [{ width: 120 }, { depth: 40 }, { height: 60 }, { wall: 3 }],
+  },
+  {
+    // The plate, less the bore along its width, with the pin and a frustum of height 8 (radii
+    // (t - 2) / 2 and 1): pi h (r1^2 + r1 r2 + r2^2) / 3.
+    file: "pin-plate.tsx",
+    body: "plate",
+    faces: 11,
+    volume: ({ width = 60, depth = 30, thickness: t = 12, pin = 8, reach = 15, bore = 6 }) => {
+      const r1 = (t - 2) / 2;
+      return width * depth * t - PI * (bore / 2) ** 2 * width + PI * (pin / 2) ** 2 * reach + (PI * 8 * (r1 * r1 + r1 + 1)) / 3;
+    },
+    changes: [{ width: 90 }, { depth: 40 }, { thickness: 16 }, { reach: 25 }],
+  },
+  {
+    // The block, less the bore through its depth, and the foot below it.
+    file: "clamp.tsx",
+    body: "clamp",
+    faces: 11,
+    volume: ({ width = 30, depth = 20, height = 25, bore = 8, foot = 4 }) =>
+      width * depth * height - PI * (bore / 2) ** 2 * depth + width * (depth / 2) * foot,
+    changes: [{ width: 50 }, { depth: 30 }, { bore: 12 }, { foot: 8 }],
+  },
+  {
+    // Both ends are half circles; the tear drop is a half circle and a right triangle below it.
+    file: "lever.tsx",
+    body: "lever",
+    faces: 10,
+    volume: ({ length = 60, width = 16, thickness: t = 5, drop = 4 }) =>
+      (length * width + PI * (width / 2) ** 2 - PI * (width / 4) ** 2 - (PI * drop * drop) / 2 - drop * drop) * t,
+    changes: [{ length: 90 }, { width: 24 }, { drop: 5 }],
+  },
+  {
+    // A swept ring's area times the centre line's length (Pappus holds round the bend too).
+    file: "rail.tsx",
+    body: "rail",
+    faces: 8,
+    volume: ({ reach = 50, rise = 40, bend = 15, diameter = 10, wall = 1.5 }) =>
+      PI * ((diameter / 2) ** 2 - (diameter / 2 - wall) ** 2) * (reach + (PI * bend) / 2 + rise),
+    changes: [{ reach: 80 }, { bend: 25 }, { wall: 2.5 }, { diameter: 14 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
@@ -131,5 +200,61 @@ test("pebble.tsx draws a spline whose outline scales with its size", async () =>
     const again = reopen(cli, out, { size: String(size), thickness: String(t) });
     expect(again.errors).toEqual([]);
     expect({ size, t, rel: rel(shape(again.bodies[0]!.volume, size, t), k) < 1e-4 }).toEqual({ size, t, rel: true });
+  }
+}, 120_000);
+
+test("nameplate.tsx raises letters whose material goes with the relief and the square of the letter height", async () => {
+  // The letters' outline has no simple area, but it is the same shape at any size: the material
+  // above the plate is its area, which goes with the square of the capital height, times the relief.
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/nameplate.tsx")) as Module;
+  const out = join(dir, "nameplate.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => b.name)).toEqual(["plate"]);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  expect(rel(r.reopened!.bodies[0]!.volume, r.bodies[0]!.volume)).toBeLessThan(1e-9);
+  const plate = (width: number) => width * 24 * 3 - 4 * round(4) * 3;
+  const base = r.bodies[0]!.volume - plate(80);
+  // the area of a 8 mm capital-height text of ten letters is well above zero and below the plate
+  expect(base).toBeGreaterThan(0);
+  expect(base).toBeLessThan(80 * 24);
+  for (const [change, factor] of [
+    [{ relief: "2.5" }, 2.5],
+    [{ letter: "12", width: "120" }, (12 / 8) ** 2],
+    [{ letter: "6", relief: "2" }, (6 / 8) ** 2 * 2],
+  ] as const) {
+    const again = reopen(cli, out, change);
+    expect(again.errors).toEqual([]);
+    const letters = again.bodies[0]!.volume - plate(Number("width" in change ? change.width : 80));
+    expect({ change, rel: rel(letters, base * factor) < 1e-4 }).toEqual({ change, rel: true });
+  }
+}, 120_000);
+
+test("bolt.tsx cuts a thread whose groove takes the same material from each millimetre", async () => {
+  // The groove's section is the same all along a modelled thread, so the material it takes is
+  // its threaded length times a constant k, at any length. k is above 0 and below the ring
+  // between the shaft (d = 8) and the external thread's minor diameter, d3 = d - 1.226869 P (ISO 724, P = 1.25).
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/bolt.tsx")) as Module;
+  const out = join(dir, "bolt.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => b.name)).toEqual(["bolt"]);
+  expect(r.bodies[0]!.faces).toBe(9);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  expect(rel(r.reopened!.bodies[0]!.volume, r.bodies[0]!.volume)).toBeLessThan(1e-9);
+  const plain = (length: number) => PI * 4 * 4 * length + PI * 6.5 * 6.5 * 5;
+  const ks: number[] = [];
+  for (const [length, threaded] of [[30, 20], [30, 12], [40, 30]] as const) {
+    const again = reopen(cli, out, { length: String(length), threaded: String(threaded) });
+    expect(again.errors).toEqual([]);
+    ks.push((plain(length) - again.bodies[0]!.volume) / threaded);
+  }
+  const d3 = 8 - 1.226869 * 1.25;
+  for (const k of ks) {
+    expect(k).toBeGreaterThan(0);
+    expect(k).toBeLessThan(PI * (16 - (d3 / 2) ** 2));
+    expect(rel(k, ks[0]!)).toBeLessThan(1e-4);
   }
 }, 120_000);
