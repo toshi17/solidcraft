@@ -100,6 +100,12 @@ export interface RoundedRectProps extends RectProps {
 export interface CircleProps extends Placement2D, Round {
   z?: number;
 }
+/** An ellipse about its position: `rx` along sketch X, `ry` along sketch Y. */
+export interface EllipseProps extends Placement2D {
+  rx: number;
+  ry: number;
+  z?: number;
+}
 export interface PolygonProps extends Placement2D {
   points: Vec2[];
   z?: number;
@@ -186,6 +192,7 @@ export interface IntrinsicElements {
   rect: RectProps;
   roundedRect: RoundedRectProps;
   circle: CircleProps;
+  ellipse: EllipseProps;
   polygon: PolygonProps;
   slot: SlotProps;
   fillet: FilletProps;

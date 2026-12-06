@@ -79,6 +79,15 @@ const cases: Case[] = [
     },
     changes: [{ wall: 3 }, { depth: 30 }, { length: 120 }],
   },
+  {
+    // An ellipse's area is pi a b: the plate, less the window and the hole.
+    file: "oval-tag.tsx",
+    body: "tag",
+    faces: 5,
+    volume: ({ length = 60, height = 36, border = 5, thickness: t = 3 }) =>
+      (PI * (length / 2) * (height / 2) - PI * (length / 6 - border) * (height / 2 - border) - PI * 1.5 * 1.5) * t,
+    changes: [{ length: 90 }, { height: 50 }, { border: 4 }, { thickness: 5 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));

@@ -1,7 +1,8 @@
 // The parts of the compiler that need no SolidCraft: following parameters through the tree,
-// and reading edges for selectors.
+// reading edges for selectors, and the commands each element becomes (sent to a session that
+// only records them).
 import { expect, test } from "bun:test";
-import { defineParams, edges, link, resolveEdges, type ModelEdge } from "../src/index.ts";
+import { Compiler, defineParams, edges, Lin, link, render, resolveEdges, type ModelEdge } from "../src/index.ts";
 import { shape } from "../src/select.ts";
 
 test("numbers that move with a parameter become its expression; others are reported", () => {
@@ -94,4 +95,26 @@ test("selectors pick a box's edges as the names say", () => {
   expect(resolveEdges(edges.within([9, -1, -1], [11, 11, 5]), box).length).toBe(4); // the x = 10 side: two flat, two upright
   expect(resolveEdges(edges.circles(), box).length).toBe(0);
   expect(resolveEdges(undefined, box).length).toBe(12);
+});
+
+test("an ellipse is drawn with its major axis along the longer radius", async () => {
+  const log: { command: string; params: any }[] = [];
+  const compiler = new Compiler({ run: async (command: string, params: any) => (log.push({ command, params }), {}) } as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [node] = render(
+    <extrude h={1}>
+      <ellipse x={2} rx={10} ry={4} />
+      <ellipse y={1} rx={3} ry={5} />
+    </extrude>,
+  );
+  await compiler.solid(node!, origin);
+  const [a, b] = log.filter((c) => c.command === "sketch.ellipse").map((c) => c.params);
+  expect(a).toEqual({ center: [2, 0], major: [12, 0], minor_radius: 4, axes: false });
+  expect(b).toEqual({ center: [0, 1], major: [0, 6], minor_radius: 3, axes: false });
+  const [flat] = render(
+    <extrude h={1}>
+      <ellipse rx={3} ry={0} />
+    </extrude>,
+  );
+  await expect(compiler.solid(flat!, origin)).rejects.toThrow("rx and ry must be above 0");
 });
