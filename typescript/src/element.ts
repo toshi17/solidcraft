@@ -64,7 +64,16 @@ export function render(child: Child, component?: string, source?: Source): Node[
   if (type === Fragment) return render(props.children as Child, component, src);
   if (typeof type === "function") return render(type(props), type.name || component, src);
   const { children, ...rest } = props;
+  if (type === "text") return [{ tag: type, props: { ...rest, text: words(children, src) }, children: [], source: src, component }];
   return [{ tag: type, props: rest, children: render(children as Child, component, src), source: src, component }];
+}
+
+/** The children of a `<text>`: its strings and numbers, joined. */
+function words(children: unknown, source?: Source): string {
+  const parts = (Array.isArray(children) ? children.flat(Infinity) : [children]).filter((c) => c !== null && c !== undefined && c !== false && c !== true);
+  for (const c of parts)
+    if (typeof c !== "string" && typeof c !== "number") throw new TypeError(`<text>${where(source)} holds only words, not elements`);
+  return parts.join("");
 }
 
 export function where(src?: Source): string {
