@@ -51,20 +51,21 @@ files as they are.
 | `defineParams` (number, int) | user parameters (`parameters.add`); every number in the tree that moves in proportion with one is written as an expression naming it (`size / 2 - 3`) |
 | `<part name material>` | the body's name, its material (`material.assign`; PETG, ASA and TPU are made with `material.create`) |
 | `<box>`, `<cylinder>`, `<cone>`, `<sphere>`, `<torus>` | `solid.box`, `solid.cylinder`, `solid.cone`, `solid.sphere`, `solid.torus` |
-| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<polygon>`, `<slot>`, `<spline>`, `<text>`, `<ellipse>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<cylinder axis>`, `<cone axis>` (`"x"`, `"y"`, `"z"` or `[x, y, z]`, default z) | the primitive's own `axis`: it runs from its base along it, or is centred on its position with `center` |
 | `<coil d wire turns pitch h section>` | `solid.coil` up Z from the placement: two of turns, pitch and h; a circle, square or triangle section of side `wire` |
+| `<extrude>`, `<revolve>`, `<loft>` with `<rect>`, `<roundedRect>`, `<circle>`, `<ellipse>`, `<polygon>`, `<slot>`, `<spline>`, `<text>`, `<line>`, `<arc>` | a sketch (`sketch.create`, its curves with expression coordinates) and `solid.extrude` / `solid.revolve` / `solid.loft` |
+| `<extrude symmetric>`, `<extrude reverse>`, `<extrude throughAll>` | `solid.extrude` with `direction: symmetric` (h is the whole thickness, half each side) or `negative`, and `through_all` for a cut |
+| `<ellipse rx ry>` | `sketch.ellipse` about the position, its major axis along the longer radius |
 | `<spline points closed>` | `sketch.spline.fit_point` through the points, from the position; `closed` makes it periodic, a profile on its own |
 | `<text height align angle font>WORDS</text>` | `sketch.text`, its baseline starting at the position; its words are fixed, its sizes and angle follow parameters |
-| `<ellipse rx ry>` | `sketch.ellipse` about the position, its major axis along the longer radius |
-| `<cylinder axis>`, `<cone axis>` (`"x"`, `"y"`, `"z"` or `[x, y, z]`, default z) | the primitive's own `axis`: it runs from its base along it, or is centred on its position with `center` |
-| `<extrude symmetric>`, `<extrude reverse>`, `<extrude throughAll>` | `solid.extrude` with `direction: symmetric` (h is the whole thickness, half each side) or `negative`, and `through_all` for a cut |
 | `<line from to>`, `<arc from to center>`, `<arc from to through>` | `sketch.line`, `sketch.arc.center_point`, `sketch.arc.three_point` |
 | `<pipe d wall plane>` with `<line>`s and `<arc>`s | `solid.pipe` along those curves, in order: a round tube, hollow with `wall` |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
+| `<split plane keep>` | `solid.split_body` across a plane through its position, then `solid.remove` of the side not kept: `keep="below"` or `"above"`, one body like any other solid |
+| `<mirror plane>` | `solid.mirror` of the body inside it across a plane through the mirror's position (`combine`: the copy is joined to it) |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<shell thickness open side>` | `solid.shell` on the body inside it, opening the faces the `open` selector picks (none: a sealed hollow) |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
-| `<mirror plane>` | `solid.mirror` of the body inside it across a plane through the mirror's position (`combine`: the copy is joined to it) |
 | `<thread size modeled length>` | `solid.thread` on the cylindrical face at its position: cosmetic, or with `modeled` the thread's groove cut into the body |
 | `<linearPattern>`, `<polarPattern>` | `solid.pattern.rectangular` (a pattern of a pattern is one feature with two directions) and `solid.pattern.circular` of the features inside |
 | `<translate>`, `x`/`y`/`z`/`at` | positions and sketch planes (expressions, so they follow parameters) |

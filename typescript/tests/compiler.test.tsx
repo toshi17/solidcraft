@@ -483,3 +483,41 @@ test("a coil sends the two of turns, pitch and height it is given", async () => 
   const [three] = render(<coil d={20} wire={2} turns={4} pitch={5} h={20} />);
   await expect(compiler.solid(three!, origin)).rejects.toThrow("give two of turns, pitch and h");
 });
+
+test("a split keeps one side of its children and removes the other", async () => {
+  const log: { command: string; params: any }[] = [];
+  // like SolidCraft: the split body stays the piece the normal points to, the other is made
+  const session = {
+    run: async (command: string, params: any) => (log.push({ command, params }), command === "solid.split_body" ? { created_bodies: [`${params.body} (1)`] } : {}),
+  };
+  const compiler = new Compiler(session as never, {});
+  const origin = { off: [Lin.of(0), Lin.of(0), Lin.of(0)] as [Lin, Lin, Lin] };
+  const [below, above] = render(
+    <>
+      <split plane="XY" z={4} keep="below">
+        <box w={10} d={10} h={10} />
+      </split>
+      <split plane="YZ" x={2} keep="above">
+        <box w={10} d={10} h={10} />
+      </split>
+    </>,
+  );
+  expect(await compiler.solid(below!, origin)).toBe("__tmp1 (1)");
+  expect(await compiler.solid(above!, origin)).toBe("__tmp2");
+  const steps = log.filter((c) => c.command.startsWith("solid.split") || c.command === "solid.remove").map((c) => [c.command, c.params.plane ?? c.params.bodies]);
+  expect(steps).toEqual([
+    ["solid.split_body", { origin: [0, 0, 4], normal: [0, 0, 1] }],
+    ["solid.remove", ["__tmp1"]],
+    ["solid.split_body", { origin: [2, 0, 0], normal: [1, 0, 0] }],
+    ["solid.remove", ["__tmp2 (1)"]],
+  ]);
+  const [noKeep] = render(
+    // @ts-expect-error keep is required
+    <split plane="XY">
+      <box w={10} d={10} h={10} />
+    </split>,
+  );
+  await expect(compiler.solid(noKeep!, origin)).rejects.toThrow('keep is "below" or "above"');
+  const missed = new Compiler({ run: async (command: string) => (command === "solid.split_body" ? { created_bodies: [] } : {}) } as never, {});
+  await expect(missed.solid(below!, origin)).rejects.toThrow("the plane must cut the solid in two, not 1 pieces");
+});

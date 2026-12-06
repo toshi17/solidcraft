@@ -3,12 +3,13 @@
 //
 // Each element becomes the SolidCraft feature that does the same thing, so the design keeps a
 // real history: primitives are solid.box/cylinder/sphere/cone/torus, 2D shapes are sketch curves
-// under solid.extrude/revolve/loft, a pipe is solid.pipe along sketch lines and arcs, a shell is
-// solid.shell with its open faces picked, booleans are the cutting or joining operation of the
-// tool feature itself (or solid.combine between built bodies), holes are solid.hole, threads are
-// solid.thread, patterns are solid.pattern.*, a mirror is solid.mirror joined to its body.
-// Numbers that follow a parameter are written as expressions naming it. An
-// element with no equivalent is an error that names its line; nothing is dropped.
+// under solid.extrude/revolve/loft, a pipe is solid.pipe along sketch lines and arcs, a coil is
+// solid.coil, a shell is solid.shell with its open faces picked, booleans are the cutting or
+// joining operation of the tool feature itself (or solid.combine between built bodies), holes are
+// solid.hole, threads are solid.thread, patterns are solid.pattern.*, a mirror is solid.mirror
+// joined to its body, a split is solid.split_body and solid.remove of the side not kept. Numbers
+// that follow a parameter are written as expressions naming it. An element with no equivalent is
+// an error that names its line; nothing is dropped.
 import { type Node, where } from "./element.ts";
 import { Lin, type Kind, type ParamSchema, paramKind } from "./params.ts";
 import { FaceSel, resolveEdges, resolveFaces, Sel, type ModelEdge, type ModelFace } from "./select.ts";
@@ -166,6 +167,23 @@ export class Compiler {
     this.report.parts.push({ name, body: name, material });
   }
 
+  /** The children cut across a plane through the split's position, one side kept. */
+  private async split(n: Node, ctx: Ctx): Promise<string> {
+    const normal = { YZ: [1, 0, 0], XZ: [0, 1, 0], XY: [0, 0, 1] }[n.props.plane as string];
+    if (!normal) throw new CompileError(`<split>${where(n.source)}: plane is XY, XZ or YZ`);
+    if (n.props.keep !== "below" && n.props.keep !== "above") throw new CompileError(`<split>${where(n.source)}: keep is "below" or "above"`);
+    const body = await this.union(n.children, ctx, n);
+    const origin = this.place(n, ctx).off;
+    const name = this.featureName(n, "Split");
+    const r = (await this.run("solid.split_body", { body, plane: { origin: this.pt(origin, "split plane"), normal }, name }, n)) as { created_bodies?: string[] };
+    // SolidCraft keeps the body for the piece the normal points to, and makes the other
+    const below = r.created_bodies ?? [];
+    if (below.length !== 1) throw new CompileError(`<split>${where(n.source)}: the plane must cut the solid in two, not ${below.length + 1} pieces`);
+    const [kept, dropped] = n.props.keep === "below" ? [below[0]!, body] : [body, below[0]!];
+    await this.run("solid.remove", { bodies: [dropped], name: `${name}: the other side` }, n);
+    return kept;
+  }
+
   private made = new Set<string>();
   private async material(body: string, key: string, n: Node): Promise<void> {
     const builtIn = BUILT_IN[key.toLowerCase()];
@@ -198,6 +216,8 @@ export class Compiler {
       }
       case "rotate":
         return this.rotate(n, ctx);
+      case "split":
+        return this.split(n, ctx);
       case "fillet":
       case "chamfer":
         return this.edgeFeature(n, ctx);

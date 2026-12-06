@@ -196,6 +196,32 @@ for (const c of cases) {
   });
 }
 
+test("pill-box.tsx builds a cup and a lid from one shell, each keeping its side of the cut", async () => {
+  // Each piece is the outer cylinder's slice less the inner one's: the cup's hollow stops a wall
+  // above the floor, the lid's a wall below the top; the lid has a 12 × 6 knob on top.
+  const piece = (d: number, w: number, h: number) => PI * (d / 2) ** 2 * h - PI * (d / 2 - w) ** 2 * (h - w);
+  const knob = PI * 6 * 6 * 6;
+  const expected = ({ diameter = 50, height = 40, wall = 2, lid = 10 }: Record<string, number>) => ({
+    cup: piece(diameter, wall, height - lid),
+    lid: piece(diameter, wall, lid) + knob,
+  });
+  const cli = (await locateCli()).path;
+  const mod = (await import("../examples/pill-box.tsx")) as Module;
+  const out = join(dir, "pill-box.sc");
+  const r = await build(mod, { out, cli });
+  expect(r.bodies.map((b) => [b.name, b.faces])).toEqual([["cup", 5], ["lid", 7]]);
+  expect(r.report.fixed).toEqual([]);
+  expect(r.reopened!.errors).toEqual([]);
+  const changes: Record<string, number>[] = [{}, { lid: 15 }, { height: 60 }, { diameter: 80, wall: 3 }];
+  for (const change of changes) {
+    const again = Object.keys(change).length ? reopen(cli, out, Object.fromEntries(Object.entries(change).map(([k, v]) => [k, String(v)]))) : r.reopened!;
+    expect(again.errors).toEqual([]);
+    const want = expected(change);
+    const got = Object.fromEntries(again.bodies.map((b) => [b.name, b.volume]));
+    expect({ change, cup: rel(got.cup!, want.cup) < 1e-4, lid: rel(got.lid!, want.lid) < 1e-4 }).toEqual({ change, cup: true, lid: true });
+  }
+}, 120_000);
+
 test("pebble.tsx draws a spline whose outline scales with its size", async () => {
   // The outline's points are fractions of the size, so its area is a constant times size², and the
   // body is that area less the hole's, times the thickness.

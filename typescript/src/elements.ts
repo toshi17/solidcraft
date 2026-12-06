@@ -68,6 +68,14 @@ export interface TorusProps extends Placement {
   R: number;
   r: number;
 }
+/**
+ * Its children cut across a plane through its position, keeping one side: `keep="below"` is the
+ * piece on the plane axis's negative side (below an XY plane), `"above"` the other.
+ */
+export interface SplitProps extends Placement, Children {
+  plane: "XY" | "XZ" | "YZ";
+  keep: "below" | "above";
+}
 /** A wire wound up a helix about Z from the placement: give two of turns, pitch and h. */
 export interface CoilProps extends Placement {
   /** The helix's diameter, through the wire's centre. */
@@ -308,6 +316,7 @@ export interface IntrinsicElements {
   cone: ConeProps;
   sphere: SphereProps;
   torus: TorusProps;
+  split: SplitProps;
   coil: CoilProps;
   extrude: ExtrudeProps;
   revolve: RevolveProps;
