@@ -7,9 +7,10 @@
 // solid.coil, a shell is solid.shell with its open faces picked, booleans are the cutting or
 // joining operation of the tool feature itself (or solid.combine between built bodies), holes are
 // solid.hole, threads are solid.thread, patterns are solid.pattern.*, a mirror is solid.mirror
-// joined to its body, a split is solid.split_body and solid.remove of the side not kept. Numbers
-// that follow a parameter are written as expressions naming it. An element with no equivalent is
-// an error that names its line; nothing is dropped.
+// joined to its body, a cell grid is solid.cell_grid on a sketch of its field, a split is
+// solid.split_body and solid.remove of the side not kept. Numbers that follow a parameter are
+// written as expressions naming it. An element with no equivalent is an error that names its
+// line; nothing is dropped.
 import { type Node, where } from "./element.ts";
 import { Lin, type Kind, type ParamSchema, paramKind } from "./params.ts";
 import { FaceSel, resolveEdges, resolveFaces, Sel, type ModelEdge, type ModelFace } from "./select.ts";
@@ -238,7 +239,7 @@ export class Compiler {
   private unsupported(n: Node): CompileError {
     const where_ = where(n.source);
     if (SHAPES2D.has(n.tag)) return new CompileError(`<${n.tag}>${where_} is a 2D shape: put it in <extrude>, <revolve> or <loft>`);
-    if (n.tag === "hole" || n.tag === "thread" || n.tag.endsWith("Pattern"))
+    if (n.tag === "hole" || n.tag === "thread" || n.tag === "cellGrid" || n.tag.endsWith("Pattern"))
       return new CompileError(`<${n.tag}>${where_} works on a body: put it after the body in <union> or <difference>`);
     return new CompileError(`<${n.tag}>${where_} is not supported by this package yet`);
   }
@@ -274,6 +275,10 @@ export class Compiler {
     if (t.tag === "thread") {
       if (op === "intersect") throw new CompileError(`<thread>${where(t.source)} cannot be intersected`);
       return [await this.thread(t, ctx, target)];
+    }
+    if (t.tag === "cellGrid") {
+      if (op === "intersect") throw new CompileError(`<cellGrid>${where(t.source)} cannot be intersected`);
+      return [await this.cellGrid(t, ctx, target, op)];
     }
     if (t.tag === "polarPattern" || t.tag === "linearPattern") return [await this.pattern(t, ctx, target, op)];
     if ((t.tag === "group" || t.tag === "union" || t.tag === "translate") && op !== "intersect") {
@@ -631,6 +636,47 @@ export class Compiler {
     params.name = this.featureName(n, cb ? "Counterbore hole" : cs ? "Countersink hole" : "Hole");
     await this.run("solid.hole", params, n);
     return params.name as string;
+  }
+
+  /** Cells cut into the target (`op` cut) or raised from it (join), filling the sketch's field. */
+  private async cellGrid(n: Node, ctx0: Ctx, target: string, op: "join" | "cut"): Promise<string> {
+    const ctx = this.place(n, ctx0);
+    const p = n.props;
+    const at = `<cellGrid>${where(n.source)}`;
+    const L = (x: unknown, what: string) => this.ex(x, "length", `${at} ${what}`);
+    const shapes = ["hexagon", "square", "triangle", "circle", "polygon", "voronoi"];
+    if (p.shape !== undefined && !shapes.includes(p.shape as string)) throw new CompileError(`${at}: shape is ${shapes.join(", ")}`);
+    if (p.clip !== undefined && !["whole", "snap", "free"].includes(p.clip as string)) throw new CompileError(`${at}: clip is whole, snap or free`);
+    if (p.throughAll === true && op !== "cut") throw new CompileError(`${at}: throughAll cuts, so it goes after the body in <difference>`);
+    if (p.throughAll === true && p.depth !== undefined) throw new CompileError(`${at}: throughAll has no depth; give one or the other`);
+    if (p.throughAll !== true && p.depth === undefined) throw new CompileError(`${at} needs a depth, or throughAll in <difference>`);
+    const sketch = await this.sketch(n, n.children, ctx, (p.plane as string) ?? "XY", Lin.of(0));
+    const name = this.featureName(n, "Cell grid");
+    const params: Record<string, unknown> = { sketch, size: L(p.size, "size"), web: L(p.web, "web"), targets: [target], mode: op === "cut" ? "cut" : "raised", name };
+    if (p.shape !== undefined) params.shape = p.shape;
+    if (p.throughAll === true) params.through_all = true;
+    else params.depth = L(p.depth, "depth");
+    if (p.reverse === true) params.direction = "negative";
+    for (const k of ["clip"] as const) if (p[k] !== undefined) params[k] = p[k];
+    if (p.margin !== undefined) params.margin = L(p.margin, "margin");
+    if (p.angle !== undefined) params.angle = this.ex(p.angle, "angle", `${at} angle`);
+    if (p.sides !== undefined) params.sides = this.ex(p.sides, "count", `${at} sides`);
+    if (p.regions !== undefined) {
+      const pts = p.regions as unknown[];
+      if (!Array.isArray(pts) || !pts.length) throw new CompileError(`${at}: regions is a list of [x, y] points`);
+      // picks: points SolidCraft takes as numbers and snaps to the region around each
+      params.profiles = pts.map((q, i) => ({ point: this.v2pick(q, `${at} regions[${i}]`) }));
+    }
+    await this.run("solid.cell_grid", params, n);
+    return name;
+  }
+
+  private v2pick(q: unknown, what: string): number[] {
+    if (!Array.isArray(q) || q.length !== 2) throw new CompileError(`${what} is an [x, y] point`);
+    const v = q.map((c, i) => lin(c, `${what}[${i}]`));
+    const linked = v.flatMap((c) => Object.entries(c.k).filter(([, d]) => Math.abs(d) > 1e-12).map(([k]) => k));
+    if (linked.length) this.report.fixed.push(`${what}: [${v.map((c) => tidy(c.v)).join(", ")}] (follows ${[...new Set(linked)].join(", ")}; a pick, kept as a value)`);
+    return v.map((c) => tidy(c.v));
   }
 
   private async thread(n: Node, ctx0: Ctx, target: string): Promise<string> {

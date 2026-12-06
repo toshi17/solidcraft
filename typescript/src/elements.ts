@@ -227,6 +227,38 @@ export interface ChamferProps extends Placement, Children {
   d?: number;
   edges?: Sel;
 }
+/**
+ * A grid of cells cut into the body before it (in <difference>), or raised from it (in <union>),
+ * filling the field its 2D shapes draw on `plane` through its position: a honeycomb of
+ * `shape="hexagon"` holes `size` across the flats with `web` between them, for instance. A loop
+ * drawn inside another is kept clear of cells. Where the shapes cross, `regions` picks the ones that
+ * are the field, by a point inside each (on the sketch plane, from the position).
+ */
+export interface CellGridProps extends Placement, Children {
+  shape?: "hexagon" | "square" | "triangle" | "circle" | "polygon" | "voronoi";
+  /** A cell's inscribed diameter: across the flats of a hexagon, the diameter of a circle. */
+  size: number;
+  /** The wall between neighbouring cells. */
+  web: number;
+  /** How deep the cells go (or how high they stand in <union>). Not with `throughAll`. */
+  depth?: number;
+  /** Inside <difference>: cut through every body in the way, with no `depth`. */
+  throughAll?: boolean;
+  /** Cells the field's edge crosses: left out (`whole`), trimmed to it (`free`), or the edge rows lined up with it (`snap`, the default). */
+  clip?: "whole" | "snap" | "free";
+  /** With `clip="whole"`, the least clearance from a cell to the field's edges. */
+  margin?: number;
+  /** The grid's turn about the position, degrees. */
+  angle?: number;
+  /** Sides of a `polygon` cell, 3 to 64. */
+  sides?: number;
+  /** Sketch plane: XY (default), XZ (sketch y is +Z) or YZ. */
+  plane?: "XY" | "XZ" | "YZ";
+  /** Go against the plane's normal (XY: down). */
+  reverse?: boolean;
+  /** The regions that are the field, one point inside each, when the shapes cross. Default: every region. */
+  regions?: [number, number][];
+}
 /** A hole drilled into the body's face at its position (x, y, z on the face). */
 export interface HoleProps extends Placement {
   d?: number;
@@ -337,6 +369,7 @@ export interface IntrinsicElements {
   chamfer: ChamferProps;
   shell: ShellProps;
   hole: HoleProps;
+  cellGrid: CellGridProps;
   mirror: MirrorProps;
   thread: ThreadProps;
   polarPattern: PolarPatternProps;
