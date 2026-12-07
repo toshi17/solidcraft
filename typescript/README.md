@@ -61,11 +61,12 @@ files as they are.
 | `<line from to>`, `<arc from to center>`, `<arc from to through>` | `sketch.line`, `sketch.arc.center_point`, `sketch.arc.three_point` |
 | `<pipe d wall plane>` with `<line>`s and `<arc>`s | `solid.pipe` along those curves, in order: a round tube, hollow with `wall` |
 | `<union>`, `<difference>`, `<intersection>` | the tool feature's own `operation` and `targets` (a box cut into the plate is one Box feature that cuts); `solid.combine` when the tool is itself a built body |
-| `<split plane keep>` | `solid.split_body` across a plane through its position, then `solid.remove` of the side not kept: `keep="below"` or `"above"`, one body like any other solid |
+| `<split plane keep>` | `solid.split_body` across a plane through its position (the new piece named afresh, so splits can nest), then `solid.remove` of the side not kept: `keep="below"` or `"above"`, one body like any other solid |
 | `<mirror plane>` | `solid.mirror` of the body inside it across a plane through the mirror's position (`combine`: the copy is joined to it) |
 | `<fillet edges>`, `<chamfer edges>` | `solid.fillet` / `solid.chamfer` on the edges the selector picks |
 | `<shell thickness open side>` | `solid.shell` on the body inside it, opening the faces the `open` selector picks (none: a sealed hollow) |
 | `<hole>` (diameter or `size="M3"`, `counterbore`, `countersink`, `head`) | `solid.hole` |
+| `<cellGrid shape size web depth throughAll clip regions>` with 2D shapes | a sketch of the field (a loop inside another keeps cells out) and `solid.cell_grid` on the body before it: cells cut in `<difference>`, raised in `<union>`; `regions` picks the field's regions by a point in each |
 | `<thread size modeled length>` | `solid.thread` on the cylindrical face at its position: cosmetic, or with `modeled` the thread's groove cut into the body |
 | `<linearPattern>`, `<polarPattern>` | `solid.pattern.rectangular` (a pattern of a pattern is one feature with two directions) and `solid.pattern.circular` of the features inside |
 | `<translate>`, `x`/`y`/`z`/`at` | positions and sketch planes (expressions, so they follow parameters) |

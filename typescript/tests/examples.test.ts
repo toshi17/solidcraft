@@ -166,6 +166,33 @@ const cases: Case[] = [
       PI * ((diameter / 2) ** 2 - (diameter / 2 - wall) ** 2) * (reach + (PI * bend) / 2 + rise),
     changes: [{ reach: 80 }, { bend: 25 }, { wall: 2.5 }, { diameter: 14 }],
   },
+  {
+    // Square cells on a lattice of pitch cell + web centred on the plate: a cell is cut when it
+    // lies wholly in the field and wholly outside the clear circle (clip "whole" leaves out any
+    // the edges cross). Each cut takes cell² × t off the plate.
+    file: "vent-plate.tsx",
+    body: "plate",
+    volume: ({ size = 60, t = 3, field = 40, cell = 6, web = 2, boss = 12 }) => {
+      const pitch = cell + web;
+      const n = Math.floor((field / 2 - cell / 2) / pitch);
+      let cells = 0;
+      for (let i = -n; i <= n; i++)
+        for (let j = -n; j <= n; j++) {
+          const gap = (c: number) => Math.max(0, Math.abs(c * pitch) - cell / 2);
+          if (Math.hypot(gap(i), gap(j)) >= boss / 2) cells++;
+        }
+      return size * size * t - cells * cell * cell * t;
+    },
+    changes: [{ field: 56 }, { cell: 4 }, { boss: 20 }, { web: 3, t: 5 }],
+  },
+  {
+    // Two cuts through the centre leave a quarter of the disc.
+    file: "quarter-coaster.tsx",
+    body: "quarter",
+    faces: 5,
+    volume: ({ diameter = 100, t = 4 }) => (PI * (diameter / 2) ** 2 * t) / 4,
+    changes: [{ diameter: 150 }, { t: 6 }],
+  },
 ];
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1, Math.abs(b));
